@@ -37,6 +37,17 @@ export interface DashboardStats {
   mySoarFlags: number
 }
 
+export interface ClientHealthItem {
+  id: string
+  name: string
+  isActive: boolean
+  tankCritical: number
+  tankWarning: number
+  tankHealthy: number
+  labPending: number
+}
+
 export const dashboardApi = {
-  get: () => api.get<ApiResponse<DashboardStats>>('/api/v1/dashboard'),
+  get:        () => api.get<ApiResponse<DashboardStats>>('/api/v1/dashboard'),
+  myClients:  () => api.get<ApiResponse<ClientHealthItem[]>>('/api/v1/dashboard/my-clients'),
 }

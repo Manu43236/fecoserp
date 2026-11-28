@@ -14,7 +14,7 @@ export function ManagerDashboard({ stats, name }: Props) {
     { count: stats.soarFlagsUnacknowledged, label: 'Unacknowledged SOAR Flags',  sub: 'Chemical injection anomalies — review immediately', path: '/qc',            icon: Droplets,     urgent: true  },
     { count: stats.criticalLabResults,       label: 'Critical Lab Results',        sub: 'Results outside safe thresholds',                   path: '/lab/queue',     icon: FlaskConical, urgent: true  },
     { count: stats.tankCritical,             label: 'Tanks Below 30%',             sub: 'Schedule service before they run dry',              path: '/tanks',         icon: Cylinder,     urgent: true  },
-    { count: stats.pendingApprovals,         label: 'Approvals Waiting',           sub: 'Lab results need your sign-off',                    path: '/rep/approvals', icon: CheckCircle2, urgent: false },
+    { count: stats.pendingApprovals,         label: 'Approvals Waiting',           sub: 'Lab results need your sign-off',                    path: '/lab/queue',     icon: CheckCircle2, urgent: false },
   ]
 
   return (

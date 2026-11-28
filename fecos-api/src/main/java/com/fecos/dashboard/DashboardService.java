@@ -137,6 +137,31 @@ public class DashboardService {
         );
     }
 
+    // ── ACCOUNT_REP — my-clients breakdown ───────────────────────────────────
+
+    public List<ClientHealthResponse> getMyClients() {
+        UUID repId    = currentUserId();
+        var  caller   = userRepository.findById(repId).orElseThrow(() -> new EntityNotFoundException("User not found"));
+        UUID tenantId = caller.getTenantId();
+
+        return clientRepository.findAllByTenantIdAndAccountRepIdAndIsDeletedFalse(tenantId, repId)
+                .stream()
+                .map(c -> {
+                    List<UUID> leaseIds = leaseRepository.findIdsByTenantIdAndClientIdIn(tenantId, List.of(c.getId()));
+                    if (leaseIds.isEmpty())
+                        return new ClientHealthResponse(c.getId(), c.getCompanyName(), c.isActive(), 0, 0, 0, 0);
+                    List<UUID> wellIds = wellRepository.findIdsByTenantIdAndLeaseIdIn(tenantId, leaseIds);
+                    if (wellIds.isEmpty())
+                        return new ClientHealthResponse(c.getId(), c.getCompanyName(), c.isActive(), 0, 0, 0, 0);
+                    TankCounts tc = tankCounts(tenantId, wellIds);
+                    long labPending =
+                            labSampleRepository.countByTenantIdAndWellIdInAndStatusAndIsDeletedFalse(tenantId, wellIds, LabSampleStatus.RECEIVED)
+                          + labSampleRepository.countByTenantIdAndWellIdInAndStatusAndIsDeletedFalse(tenantId, wellIds, LabSampleStatus.IN_PROGRESS);
+                    return new ClientHealthResponse(c.getId(), c.getCompanyName(), c.isActive(), tc.critical(), tc.warning(), tc.healthy(), labPending);
+                })
+                .toList();
+    }
+
     // ── ACCOUNT_REP ───────────────────────────────────────────────────────────
 
     private DashboardResponse buildAccountRep(UUID tenantId, UUID repId, LocalDate today) {
