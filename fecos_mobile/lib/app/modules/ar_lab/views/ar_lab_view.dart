@@ -4,6 +4,7 @@ import 'package:fecos_mobile/app/core/state/async_state.dart';
 import 'package:fecos_mobile/app/data/models/lab_sample_model.dart';
 import 'package:fecos_mobile/app/theme/app_theme.dart';
 import 'package:fecos_mobile/app/widgets/fecos_shimmer.dart';
+import 'package:fecos_mobile/app/modules/main/views/ar_shell.dart';
 import '../controllers/ar_lab_controller.dart';
 import 'ar_sample_detail_view.dart';
 
@@ -19,6 +20,10 @@ class ArLabView extends GetView<ArLabController> {
               pinned: true,
               backgroundColor: AppColors.dark,
               foregroundColor: Colors.white,
+              leading: IconButton(
+                icon: const Icon(Icons.menu, color: Colors.white),
+                onPressed: () => Get.find<ArShellController>().openDrawer(),
+              ),
               title: Obx(() {
                 final count = controller.pendingCount;
                 return Row(

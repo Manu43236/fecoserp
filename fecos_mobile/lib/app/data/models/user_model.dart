@@ -18,7 +18,7 @@ enum UserRole {
         _ => throw ArgumentError('Unknown role: $value'),
       };
 
-  bool get isMobileRole => this == truckDriver || this == serviceTech;
+  bool get isMobileRole => this == truckDriver || this == serviceTech || this == accountRep;
 }
 
 class UserModel {

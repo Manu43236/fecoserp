@@ -6,6 +6,7 @@ import 'package:fecos_mobile/app/data/services/connectivity_service.dart';
 import 'package:fecos_mobile/app/data/services/sync_service.dart';
 import 'package:fecos_mobile/app/modules/service_visit/controllers/service_visit_controller.dart';
 import 'package:fecos_mobile/app/modules/main/controllers/main_controller.dart';
+import 'package:fecos_mobile/app/modules/main/views/ar_shell.dart';
 import 'package:fecos_mobile/app/theme/app_theme.dart';
 import 'package:fecos_mobile/app/widgets/fecos_shimmer.dart';
 import 'package:fecos_mobile/app/widgets/fecos_snackbar.dart';
@@ -1613,6 +1614,12 @@ class _GreetingAppBar extends StatelessWidget {
         pinned: true,
         backgroundColor: AppColors.dark,
         automaticallyImplyLeading: false,
+        leading: Get.isRegistered<ArShellController>()
+            ? IconButton(
+                icon: const Icon(Icons.menu, color: Colors.white),
+                onPressed: () => Get.find<ArShellController>().openDrawer(),
+              )
+            : null,
         actions: [
           Obx(() {
             final online = connectivity.isOnline.value as bool;

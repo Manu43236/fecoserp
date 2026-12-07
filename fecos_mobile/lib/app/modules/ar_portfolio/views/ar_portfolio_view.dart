@@ -4,6 +4,7 @@ import 'package:fecos_mobile/app/core/state/async_state.dart';
 import 'package:fecos_mobile/app/data/models/client_model.dart';
 import 'package:fecos_mobile/app/theme/app_theme.dart';
 import 'package:fecos_mobile/app/widgets/fecos_shimmer.dart';
+import 'package:fecos_mobile/app/modules/main/views/ar_shell.dart';
 import '../controllers/ar_portfolio_controller.dart';
 import 'ar_client_detail_view.dart';
 
@@ -22,6 +23,10 @@ class ArPortfolioView extends GetView<ArPortfolioController> {
               pinned: true,
               backgroundColor: AppColors.dark,
               foregroundColor: Colors.white,
+              leading: IconButton(
+                icon: const Icon(Icons.menu, color: Colors.white),
+                onPressed: () => Get.find<ArShellController>().openDrawer(),
+              ),
               title: const Text(
                 'Portfolio',
                 style: TextStyle(

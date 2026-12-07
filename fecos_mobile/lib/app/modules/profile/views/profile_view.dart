@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:fecos_mobile/app/theme/app_theme.dart';
 import 'package:fecos_mobile/app/widgets/fecos_dialog.dart';
 import 'package:fecos_mobile/app/widgets/fecos_snackbar.dart';
+import 'package:fecos_mobile/app/modules/main/views/ar_shell.dart';
 import '../controllers/profile_controller.dart';
 
 class ProfileView extends GetView<ProfileController> {
@@ -18,6 +19,12 @@ class ProfileView extends GetView<ProfileController> {
       appBar: AppBar(
         title: const Text('Profile'),
         backgroundColor: AppColors.dark,
+        leading: Get.isRegistered<ArShellController>()
+            ? IconButton(
+                icon: const Icon(Icons.menu, color: Colors.white),
+                onPressed: () => Get.find<ArShellController>().openDrawer(),
+              )
+            : null,
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
