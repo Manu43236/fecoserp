@@ -30,4 +30,9 @@ export const productsApi = {
   create: (data: ProductPayload)             => api.post<ApiResponse<ProductRecord>>('/api/v1/products', data),
   update: (id: string, data: ProductPayload) => api.put<ApiResponse<ProductRecord>>(`/api/v1/products/${id}`, data),
   delete: (id: string)                       => api.delete<ApiResponse<void>>(`/api/v1/products/${id}`),
+  bulkCreate: (file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return api.post('/api/v1/products/bulk', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+  },
 }

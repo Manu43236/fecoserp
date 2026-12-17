@@ -357,11 +357,29 @@ function ProductsSection({ canEdit }: { canEdit: boolean }) {
           </div>
         </div>
         {canEdit && (
-          <button onClick={openCreate}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg transition"
-            style={{ backgroundColor: 'var(--color-primary)' }}>
-            <Plus size={15} /> New Product
-          </button>
+          <div className="flex items-center gap-2">
+            <BulkUploadButton
+              label="Bulk Upload"
+              accept=".csv,.xlsx"
+              templateHeaders={['name', 'productCode', 'category', 'unit', 'pricePerUnit', 'description', 'isActive']}
+              templateFilename="products_template.csv"
+              templateSampleRow={['Corrosion Inhibitor X', 'CI-100', 'Corrosion Inhibitor', 'Gallon', '12.50', 'Winter blend', 'true']}
+              notes={[
+                'Download the template and open it in Excel or Google Sheets.',
+                'Upload as .csv or .xlsx.',
+                'name, category and unit are required; name must be unique.',
+                'pricePerUnit is optional and numeric; productCode and description are optional.',
+                'isActive accepts true/false (defaults to true if blank).',
+              ]}
+              onUpload={productsApi.bulkCreate}
+              onSuccess={() => qc.invalidateQueries({ queryKey: ['products'] })}
+            />
+            <button onClick={openCreate}
+              className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg transition"
+              style={{ backgroundColor: 'var(--color-primary)' }}>
+              <Plus size={15} /> New Product
+            </button>
+          </div>
         )}
       </div>
 
