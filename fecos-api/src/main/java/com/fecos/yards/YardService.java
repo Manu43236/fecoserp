@@ -1,5 +1,7 @@
 package com.fecos.yards;
 
+import com.fecos.common.BulkFileReader;
+import com.fecos.common.BulkResult;
 import com.fecos.common.RefNumberService;
 import com.fecos.users.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
@@ -9,8 +11,12 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -65,6 +71,59 @@ public class YardService {
         YardEntity y = findForTenant(id);
         y.setDeleted(true);
         yardRepository.save(y);
+    }
+
+    @Transactional
+    public BulkResult bulkCreate(MultipartFile file) throws Exception {
+        UUID tenantId = currentTenantId();
+        UUID userId   = currentUserId();
+        int created   = 0;
+        List<BulkResult.RowError> errors = new ArrayList<>();
+        int[] seq = { yardRepository.maxRefSeq(tenantId) };
+        // names already taken (existing + within this file) — case-insensitive
+        Set<String> seen = new HashSet<>();
+
+        // CSV/XLSX columns: name,location,isActive
+        List<String[]> rows = BulkFileReader.read(file);
+        for (int i = 1; i < rows.size(); i++) { // skip header
+            int rowNum = i + 1;
+            String[] row = rows.get(i);
+            try {
+                if (row.length < 1 || row[0] == null || row[0].isBlank()) continue;
+                String name     = row[0].trim();
+                String location = row.length > 1 ? notBlank(row[1]) : null;
+                boolean active  = row.length <= 2 || parseActive(row[2]);
+
+                if (!seen.add(name.toLowerCase())
+                        || yardRepository.existsByNameAndTenantIdAndIsDeletedFalse(name, tenantId))
+                    throw new IllegalArgumentException("A yard named \"" + name + "\" already exists");
+
+                seq[0]++;
+                YardEntity y = new YardEntity();
+                y.setTenantId(tenantId);
+                y.setCreatedBy(userId);
+                y.setName(name);
+                y.setLocation(location);
+                y.setActive(active);
+                y.setRefSeq(seq[0]);
+                y.setRefNumber(refNumberService.next(tenantId, "Y", seq[0]));
+                yardRepository.save(y);
+                created++;
+            } catch (Exception e) {
+                errors.add(new BulkResult.RowError(rowNum, e.getMessage()));
+            }
+        }
+        return new BulkResult(created, errors);
+    }
+
+    private static String notBlank(String s) {
+        return (s == null || s.isBlank()) ? null : s.trim();
+    }
+
+    private static boolean parseActive(String s) {
+        if (s == null || s.isBlank()) return true;
+        String v = s.trim().toLowerCase();
+        return !(v.equals("false") || v.equals("no") || v.equals("0") || v.equals("inactive"));
     }
 
     private void apply(YardEntity y, YardRequest req) {

@@ -24,4 +24,9 @@ export const yardsApi = {
   create:     (data: YardPayload) => api.post<ApiResponse<YardRecord>>('/api/v1/yards', data),
   update:     (id: string, data: YardPayload) => api.put<ApiResponse<YardRecord>>(`/api/v1/yards/${id}`, data),
   delete:     (id: string) => api.delete<ApiResponse<void>>(`/api/v1/yards/${id}`),
+  bulkCreate: (file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return api.post('/api/v1/yards/bulk', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+  },
 }

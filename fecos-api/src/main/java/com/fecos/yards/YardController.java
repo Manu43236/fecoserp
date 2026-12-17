@@ -1,12 +1,14 @@
 package com.fecos.yards;
 
 import com.fecos.common.ApiResponse;
+import com.fecos.common.BulkResult;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
@@ -43,6 +45,12 @@ public class YardController {
     @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
     public ResponseEntity<ApiResponse<YardResponse>> create(@Valid @RequestBody YardRequest req) {
         return ResponseEntity.ok(ApiResponse.ok(yardService.create(req)));
+    }
+
+    @PostMapping("/bulk")
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
+    public ResponseEntity<ApiResponse<BulkResult>> bulk(@RequestParam("file") MultipartFile file) throws Exception {
+        return ResponseEntity.ok(ApiResponse.ok("Bulk import complete", yardService.bulkCreate(file)));
     }
 
     @PutMapping("/{id}")

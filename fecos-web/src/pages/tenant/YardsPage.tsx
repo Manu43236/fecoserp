@@ -7,6 +7,7 @@ import toast from 'react-hot-toast'
 import { Plus, X, Warehouse, ChevronRight, Pencil, Trash2 } from 'lucide-react'
 import { yardsApi, type YardRecord, type YardPayload } from '@/api/yards'
 import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
+import { BulkUploadButton } from '@/components/ui/BulkUploadButton'
 import { useAuthStore, hasAnyRole } from '@/store/authStore'
 
 const PAGE_SIZE = 20
@@ -208,6 +209,7 @@ function YardDrawer({ yard, onClose, onEdit, canDelete }: {
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function YardsPage() {
   const { user } = useAuthStore()
+  const qc = useQueryClient()
   const canEdit   = hasAnyRole(user, 'ADMIN', 'MANAGER')
   const canDelete = hasAnyRole(user, 'ADMIN', 'MANAGER')
 
@@ -255,11 +257,28 @@ export default function YardsPage() {
             />
           </div>
           {canEdit && (
-            <button onClick={openCreate}
-              className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg transition"
-              style={{ backgroundColor: 'var(--color-primary)' }}>
-              <Plus size={15} /> Create Yard
-            </button>
+            <>
+              <BulkUploadButton
+                label="Bulk Upload"
+                accept=".csv,.xlsx"
+                templateHeaders={['name', 'location', 'isActive']}
+                templateFilename="yards_template.csv"
+                templateSampleRow={['Midland Yard', 'Midland, TX', 'true']}
+                notes={[
+                  'Download the template and open it in Excel or Google Sheets.',
+                  'Upload as .csv or .xlsx.',
+                  'name is required and must be unique; location is optional.',
+                  'isActive accepts true/false (defaults to true if blank).',
+                ]}
+                onUpload={yardsApi.bulkCreate}
+                onSuccess={() => qc.invalidateQueries({ queryKey: ['yards'] })}
+              />
+              <button onClick={openCreate}
+                className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg transition"
+                style={{ backgroundColor: 'var(--color-primary)' }}>
+                <Plus size={15} /> Create Yard
+              </button>
+            </>
           )}
         </div>
       </div>

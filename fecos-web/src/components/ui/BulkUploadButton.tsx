@@ -15,6 +15,8 @@ interface Props {
   templateFilename: string
   templateSampleRow: string[]
   notes: string[]
+  /** Comma-separated accepted extensions, e.g. '.csv,.xlsx'. Defaults to '.csv'. */
+  accept?: string
   onUpload: (file: File) => Promise<{ data: { data: BulkResult } }>
   onSuccess: () => void
   disabled?: boolean
@@ -26,10 +28,13 @@ export function BulkUploadButton({
   templateFilename,
   templateSampleRow,
   notes,
+  accept = '.csv',
   onUpload,
   onSuccess,
   disabled,
 }: Props) {
+  const exts = accept.split(',').map(e => e.trim().toLowerCase()).filter(Boolean)
+  const acceptLabel = exts.join(', ')
   const [open, setOpen]       = useState(false)
   const [file, setFile]       = useState<File | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -46,9 +51,11 @@ export function BulkUploadButton({
   }
 
   const pickFile = useCallback((f: File) => {
-    if (!f.name.endsWith('.csv')) { toast.error('Only CSV files are accepted'); return }
+    if (!exts.some(ext => f.name.toLowerCase().endsWith(ext))) {
+      toast.error(`Only ${acceptLabel} files are accepted`); return
+    }
     setFile(f)
-  }, [])
+  }, [exts, acceptLabel])
 
   function onDrop(e: React.DragEvent) {
     e.preventDefault(); setDragging(false)
@@ -214,19 +221,19 @@ export function BulkUploadButton({
                     </div>
                     <div className="text-center">
                       <p className="text-sm font-medium text-gray-700">
-                        {dragging ? 'Drop your file here' : 'Drag & drop your CSV'}
+                        {dragging ? 'Drop your file here' : 'Drag & drop your file'}
                       </p>
                       <p className="text-xs text-gray-400 mt-0.5">or click to browse</p>
                     </div>
                     <span className="text-xs text-gray-400 px-2 py-1 rounded-md bg-gray-100">
-                      .csv only
+                      {acceptLabel} only
                     </span>
                   </>
                 )}
                 <input
                   ref={inputRef}
                   type="file"
-                  accept=".csv"
+                  accept={accept}
                   className="hidden"
                   onChange={e => { const f = e.target.files?.[0]; if (f) pickFile(f); e.target.value = '' }}
                 />
