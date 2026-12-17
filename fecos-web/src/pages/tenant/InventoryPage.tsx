@@ -16,6 +16,7 @@ import { productCategoriesApi, type ProductCategoryRecord } from '@/api/productC
 import { productUnitsApi, type ProductUnitRecord } from '@/api/productUnits'
 import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
 import { BulkUploadButton } from '@/components/ui/BulkUploadButton'
+import { useDialogs } from '@/components/ui/DialogProvider'
 import { useAuthStore } from '@/store/authStore'
 
 const PAGE_SIZE = 20
@@ -218,7 +219,9 @@ function ProductFormPanel({
   )
 }
 
-function ProductDrawer({ product, onClose, onEdit }: { product: ProductRecord; onClose: () => void; onEdit: () => void }) {
+function ProductDrawer({ product, canEdit, onClose, onEdit, onDelete }: {
+  product: ProductRecord; canEdit: boolean; onClose: () => void; onEdit: () => void; onDelete: () => void
+}) {
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       <div className="absolute inset-0 bg-black/30" />
@@ -260,8 +263,14 @@ function ProductDrawer({ product, onClose, onEdit }: { product: ProductRecord; o
             </div>
           )}
         </div>
-        <div className="px-5 py-4 shrink-0" style={{ borderTop: '1px solid rgba(0,0,0,0.07)' }}>
-          <button onClick={onEdit} className="w-full h-10 text-sm font-semibold text-white rounded-lg transition"
+        <div className="px-5 py-4 shrink-0 flex gap-3" style={{ borderTop: '1px solid rgba(0,0,0,0.07)' }}>
+          {canEdit && (
+            <button onClick={onDelete}
+              className="h-10 px-4 text-sm font-semibold rounded-lg border border-red-200 text-red-600 hover:bg-red-50 transition">
+              Delete
+            </button>
+          )}
+          <button onClick={onEdit} className="flex-1 h-10 text-sm font-semibold text-white rounded-lg transition"
             style={{ backgroundColor: 'var(--color-primary)' }}>Edit Product</button>
         </div>
       </div>
@@ -279,6 +288,7 @@ function ProductsSection({ canEdit }: { canEdit: boolean }) {
   const [viewing, setViewing]           = useState<ProductRecord | undefined>()
 
   const qc = useQueryClient()
+  const dialogs = useDialogs()
 
   const { data } = useQuery({
     queryKey: ['products', search, categoryFilter, statusFilter, page],
@@ -305,7 +315,15 @@ function ProductsSection({ canEdit }: { canEdit: boolean }) {
     onSuccess: () => { toast.success('Product deleted'); qc.invalidateQueries({ queryKey: ['products'] }) },
     onError: () => toast.error('Failed to delete'),
   })
-  void deleteMutation
+
+  async function handleDelete(p: ProductRecord) {
+    const ok = await dialogs.confirm({
+      title: 'Delete product?',
+      message: `"${p.name}" will be permanently removed.`,
+      danger: true, confirmLabel: 'Delete', cancelLabel: 'Cancel',
+    })
+    if (ok) deleteMutation.mutate(p.id, { onSuccess: () => setViewing(undefined) })
+  }
 
   const products   = data?.content      ?? []
   const total      = data?.totalElements ?? 0
@@ -405,7 +423,13 @@ function ProductsSection({ canEdit }: { canEdit: boolean }) {
         units={units as ProductUnitRecord[]}
       />
       {viewing && !panelOpen && (
-        <ProductDrawer product={viewing} onClose={() => setViewing(undefined)} onEdit={() => openEdit(viewing)} />
+        <ProductDrawer
+          product={viewing}
+          canEdit={canEdit}
+          onClose={() => setViewing(undefined)}
+          onEdit={() => openEdit(viewing)}
+          onDelete={() => handleDelete(viewing)}
+        />
       )}
     </div>
   )
