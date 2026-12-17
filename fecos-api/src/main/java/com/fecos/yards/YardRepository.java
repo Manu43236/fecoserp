@@ -25,6 +25,8 @@ public interface YardRepository extends JpaRepository<YardEntity, UUID> {
 
     List<YardEntity> findByTenantIdAndIsDeletedFalseAndIsActiveTrue(UUID tenantId);
 
+    List<YardEntity> findByTenantIdAndIsDeletedFalse(UUID tenantId);
+
     Optional<YardEntity> findByIdAndTenantIdAndIsDeletedFalse(UUID id, UUID tenantId);
 
     boolean existsByNameAndTenantIdAndIsDeletedFalse(String name, UUID tenantId);

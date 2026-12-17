@@ -26,4 +26,9 @@ export const warehousesApi = {
   create:     (data: WarehousePayload)             => api.post<ApiResponse<WarehouseRecord>>('/api/v1/inventory/warehouses', data),
   update:     (id: string, data: WarehousePayload) => api.put<ApiResponse<WarehouseRecord>>(`/api/v1/inventory/warehouses/${id}`, data),
   delete:     (id: string)                         => api.delete<ApiResponse<void>>(`/api/v1/inventory/warehouses/${id}`),
+  bulkCreate: (file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return api.post('/api/v1/inventory/warehouses/bulk', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+  },
 }

@@ -15,6 +15,7 @@ import { productsApi, type ProductRecord, type ProductPayload } from '@/api/prod
 import { productCategoriesApi, type ProductCategoryRecord } from '@/api/productCategories'
 import { productUnitsApi, type ProductUnitRecord } from '@/api/productUnits'
 import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
+import { BulkUploadButton } from '@/components/ui/BulkUploadButton'
 import { useAuthStore } from '@/store/authStore'
 
 const PAGE_SIZE = 20
@@ -602,6 +603,7 @@ function WarehouseDrawer({ warehouse, onClose, onEdit }: {
 
 // ── Warehouses section ────────────────────────────────────────────────────────
 function WarehousesSection({ canEdit }: { canEdit: boolean }) {
+  const qc = useQueryClient()
   const [search, setSearch] = useState('')
   const [page, setPage]     = useState(0)
   const [panelOpen, setPanelOpen] = useState(false)
@@ -631,11 +633,32 @@ function WarehousesSection({ canEdit }: { canEdit: boolean }) {
           </div>
         </div>
         {canEdit && (
-          <button onClick={() => { setEditing(undefined); setPanelOpen(true) }}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg transition"
-            style={{ backgroundColor: 'var(--color-primary)' }}>
-            <Plus size={15} /> New Warehouse
-          </button>
+          <div className="flex items-center gap-2">
+            <BulkUploadButton
+              label="Bulk Upload"
+              accept=".csv,.xlsx"
+              templateHeaders={['name', 'location', 'yard', 'isActive']}
+              templateFilename="warehouses_template.csv"
+              templateSampleRow={['Main Warehouse', 'Midland, TX', 'Midland Yard', 'true']}
+              notes={[
+                'Download the template and open it in Excel or Google Sheets.',
+                'Upload as .csv or .xlsx.',
+                'name is required and must be unique; location is optional.',
+                'yard is required and must match an existing yard name exactly.',
+                'isActive accepts true/false (defaults to true if blank).',
+              ]}
+              onUpload={warehousesApi.bulkCreate}
+              onSuccess={() => {
+                qc.invalidateQueries({ queryKey: ['warehouses'] })
+                qc.invalidateQueries({ queryKey: ['warehouses-active'] })
+              }}
+            />
+            <button onClick={() => { setEditing(undefined); setPanelOpen(true) }}
+              className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg transition"
+              style={{ backgroundColor: 'var(--color-primary)' }}>
+              <Plus size={15} /> New Warehouse
+            </button>
+          </div>
         )}
       </div>
 
