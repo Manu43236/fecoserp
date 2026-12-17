@@ -6,6 +6,7 @@ import type React from 'react'
 import { pumpTypesApi, type PumpTypeRecord } from '@/api/pumpTypes'
 import { productCategoriesApi, type ProductCategoryRecord } from '@/api/productCategories'
 import { productUnitsApi, type ProductUnitRecord } from '@/api/productUnits'
+import { BulkUploadButton } from '@/components/ui/BulkUploadButton'
 
 // ── Sidebar menu config ───────────────────────────────────────────────────────
 type SectionId = 'pump-types' | 'product-categories' | 'product-units'
@@ -97,6 +98,7 @@ export default function MastersPage() {
               createFn={(name) => productCategoriesApi.create(name)}
               toggleFn={(id) => productCategoriesApi.toggle(id)}
               deleteFn={(id) => productCategoriesApi.delete(id)}
+              bulkFn={productCategoriesApi.bulkCreate}
             />
           )}
           {active === 'product-units' && (
@@ -119,13 +121,14 @@ export default function MastersPage() {
 type MasterRecord = { id: string; name: string; isSystem: boolean; isActive: boolean }
 
 function MasterSection<T extends MasterRecord>({
-  queryKey, fetchFn, createFn, toggleFn, deleteFn,
+  queryKey, fetchFn, createFn, toggleFn, deleteFn, bulkFn,
 }: {
   queryKey: string
   fetchFn: () => Promise<T[]>
   createFn: (name: string) => Promise<unknown>
   toggleFn: (id: string) => Promise<unknown>
   deleteFn: (id: string) => Promise<unknown>
+  bulkFn?: (file: File) => Promise<{ data: { data: { created: number; errors: Array<{ row: number; message: string }> } } }>
 }) {
   const qc = useQueryClient()
   const [newName, setNewName] = useState('')
@@ -156,13 +159,31 @@ function MasterSection<T extends MasterRecord>({
       {/* Toolbar */}
       <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
         <p className="text-sm text-gray-500">{items.length} item{items.length !== 1 ? 's' : ''}</p>
-        <button
-          onClick={() => setAdding(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white rounded-lg transition"
-          style={{ backgroundColor: 'var(--color-primary)' }}
-        >
-          <Plus size={13} /> Add Custom
-        </button>
+        <div className="flex items-center gap-2">
+          {bulkFn && (
+            <BulkUploadButton
+              label="Bulk Upload"
+              accept=".csv,.xlsx"
+              templateHeaders={['name']}
+              templateFilename="product_categories_template.csv"
+              templateSampleRow={['Corrosion Inhibitor']}
+              notes={[
+                'Download the template and open it in Excel or Google Sheets.',
+                'Upload as .csv or .xlsx — one category name per row.',
+                'Names already in the standard or your custom list are skipped as errors.',
+              ]}
+              onUpload={bulkFn}
+              onSuccess={() => qc.invalidateQueries({ queryKey: [queryKey] })}
+            />
+          )}
+          <button
+            onClick={() => setAdding(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white rounded-lg transition"
+            style={{ backgroundColor: 'var(--color-primary)' }}
+          >
+            <Plus size={13} /> Add Custom
+          </button>
+        </div>
       </div>
 
       {/* Add row */}

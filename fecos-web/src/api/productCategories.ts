@@ -14,4 +14,9 @@ export const productCategoriesApi = {
   create: (name: string) => api.post<ApiResponse<ProductCategoryRecord>>('/api/v1/masters/product-categories', { name }),
   toggle: (id: string)   => api.patch<ApiResponse<ProductCategoryRecord>>(`/api/v1/masters/product-categories/${id}/toggle`),
   delete: (id: string)   => api.delete<ApiResponse<void>>(`/api/v1/masters/product-categories/${id}`),
+  bulkCreate: (file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return api.post('/api/v1/masters/product-categories/bulk', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+  },
 }
