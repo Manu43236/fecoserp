@@ -102,6 +102,20 @@ function ProductFormPanel({
     },
   })
 
+  useEffect(() => {
+    if (open) {
+      reset({
+        name:         product?.name         ?? '',
+        productCode:  product?.productCode  ?? '',
+        category:     product?.category     ?? '',
+        unit:         product?.unit         ?? '',
+        description:  product?.description  ?? '',
+        pricePerUnit: product?.pricePerUnit != null ? String(product.pricePerUnit) : '',
+        isActive:     product?.isActive     ?? true,
+      })
+    }
+  }, [open, product])
+
   const mutation = useMutation({
     mutationFn: (data: ProductPayload) =>
       isEdit ? productsApi.update(product!.id, data) : productsApi.create(data),
