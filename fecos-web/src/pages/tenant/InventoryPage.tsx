@@ -1206,7 +1206,7 @@ export default function InventoryPage() {
         })}
       </div>
 
-      <div className="flex-1 overflow-hidden flex flex-col">
+      <div className="flex-1 overflow-y-auto flex flex-col">
         {active === 'products'     && <ProductsSection    canEdit={canEdit} />}
         {active === 'warehouses'   && <WarehousesSection  canEdit={canEdit} />}
         {active === 'stock'        && <StockSection />}
