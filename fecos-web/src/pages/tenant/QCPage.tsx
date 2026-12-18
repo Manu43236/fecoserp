@@ -96,7 +96,7 @@ function RawCreatePanel({ onClose, onSaved }: { onClose: () => void; onSaved: ()
               className="w-full h-9 px-3 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20 focus:border-[var(--color-primary)]"
               placeholder="e.g. Corrosion Inhibitor Base" />
           </div>
-          <div className="grid grid-cols-2 gap-8">
+          <div className="grid grid-cols-2 gap-12">
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">Quantity *</label>
               <input type="number" min="0" step="0.01" value={form.quantity || ''}
@@ -177,7 +177,7 @@ function RawResultsPanel({ batch, onClose, onSaved }: { batch: RawMaterialBatch;
             <SearchableDropdown value={form.odor || null} onChange={v => set('odor', v ?? '')}
               placeholder="Select…" showClear={false} options={ODOR_OPTIONS.map(o => ({ value: o, label: o }))} />
           </div>
-          <div className="grid grid-cols-2 gap-8">
+          <div className="grid grid-cols-2 gap-12">
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">pH</label>
               <input type="number" step="0.01" min="0" max="14" value={form.ph ?? ''}
@@ -266,7 +266,7 @@ function RawBatchDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
             <div>
               <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Batch Info</h3>
-              <div className="grid grid-cols-2 gap-8">
+              <div className="grid grid-cols-2 gap-12">
                 {field('Supplier', batch.supplierName)}
                 {field('Material', batch.materialName)}
                 {field('Quantity', `${batch.quantity} ${batch.unit}`)}
@@ -280,7 +280,7 @@ function RawBatchDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 {batch.status === 'IN_PROGRESS' ? (
                   <p className="text-sm text-gray-500">Testing in progress — results not entered yet.</p>
                 ) : (
-                  <div className="grid grid-cols-2 gap-8">
+                  <div className="grid grid-cols-2 gap-12">
                     {field('Appearance', batch.appearance)}
                     {field('Color OK', batch.colorOk === true ? 'Yes' : batch.colorOk === false ? 'No' : null)}
                     {field('Odor', batch.odor)}
@@ -494,7 +494,7 @@ function FinishedCreatePanel({ onClose, onSaved }: { onClose: () => void; onSave
               placeholder="Select product…" showClear={false}
               options={products.map(p => ({ value: p.id, label: p.productCode ? `${p.name} (${p.productCode})` : p.name }))} />
           </div>
-          <div className="grid grid-cols-2 gap-8">
+          <div className="grid grid-cols-2 gap-12">
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">Quantity *</label>
               <input type="number" min="0" step="0.01" value={form.quantity || ''}
@@ -569,7 +569,7 @@ function FinishedResultsPanel({ batch, onClose, onSaved }: { batch: FinishedProd
             <SearchableDropdown value={form.odor || null} onChange={v => set('odor', v ?? '')}
               placeholder="Select…" showClear={false} options={ODOR_OPTIONS.map(o => ({ value: o, label: o }))} />
           </div>
-          <div className="grid grid-cols-2 gap-8">
+          <div className="grid grid-cols-2 gap-12">
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">pH</label>
               <input type="number" step="0.01" min="0" max="14" value={form.ph ?? ''}
@@ -659,7 +659,7 @@ function FinishedBatchDrawer({ id, onClose }: { id: string; onClose: () => void 
           <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
             <div>
               <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Batch Info</h3>
-              <div className="grid grid-cols-2 gap-8">
+              <div className="grid grid-cols-2 gap-12">
                 {field('Product', batch.productName)}
                 {field('Quantity', `${batch.quantity} ${batch.unit}`)}
                 {field('Blend Date', batch.blendDate)}
@@ -668,7 +668,7 @@ function FinishedBatchDrawer({ id, onClose }: { id: string; onClose: () => void 
             {(batch.status === 'PASSED' || batch.status === 'FAILED') && (
               <div>
                 <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">QC Test Results</h3>
-                <div className="grid grid-cols-2 gap-8">
+                <div className="grid grid-cols-2 gap-12">
                   {field('Appearance', batch.appearance)}
                   {field('Color OK', batch.colorOk === true ? 'Yes' : batch.colorOk === false ? 'No' : null)}
                   {field('Odor', batch.odor)}

@@ -187,7 +187,7 @@ function ClientFormPanel({
             <div className="border-t border-gray-100" />
 
             {/* Contact Person + Phone */}
-            <div className="grid grid-cols-2 gap-8">
+            <div className="grid grid-cols-2 gap-12">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Contact Person</label>
                 <input

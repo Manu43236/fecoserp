@@ -82,7 +82,7 @@ function CreatePanel({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
               placeholder="e.g. Corrosion Inhibitor Base" />
           </div>
 
-          <div className="grid grid-cols-2 gap-8">
+          <div className="grid grid-cols-2 gap-12">
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">Quantity *</label>
               <input type="number" min="0" step="0.01" value={form.quantity || ''}
@@ -204,7 +204,7 @@ function ResultsPanel({ batch, onClose, onSaved }: { batch: RawMaterialBatch; on
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-8">
+          <div className="grid grid-cols-2 gap-12">
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">pH</label>
               <input type="number" step="0.01" min="0" max="14"
@@ -316,7 +316,7 @@ function BatchDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             {/* Batch Info */}
             <div>
               <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Batch Info</h3>
-              <div className="grid grid-cols-2 gap-8">
+              <div className="grid grid-cols-2 gap-12">
                 {field('Supplier', batch.supplierName)}
                 {field('Material', batch.materialName)}
                 {field('Quantity', `${batch.quantity} ${batch.unit}`)}
@@ -332,7 +332,7 @@ function BatchDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 {batch.status === 'IN_PROGRESS' ? (
                   <p className="text-sm text-gray-500">Testing in progress — results not entered yet.</p>
                 ) : (
-                  <div className="grid grid-cols-2 gap-8">
+                  <div className="grid grid-cols-2 gap-12">
                     {field('Appearance', batch.appearance)}
                     {field('Color OK', batch.colorOk === true ? 'Yes' : batch.colorOk === false ? 'No' : null)}
                     {field('Odor', batch.odor)}
