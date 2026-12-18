@@ -1,6 +1,6 @@
 import { useRef, useState, useCallback } from 'react'
 import {
-  Upload, Download, X, FileText, CloudUpload, CheckCircle2, AlertCircle, Loader2,
+  Upload, Download, X, FileText, CloudUpload, AlertCircle, Loader2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -39,6 +39,7 @@ export function BulkUploadButton({
   const [file, setFile]       = useState<File | null>(null)
   const [dragging, setDragging] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [result, setResult]   = useState<BulkResult | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   function downloadTemplate() {
@@ -54,8 +55,19 @@ export function BulkUploadButton({
     if (!exts.some(ext => f.name.toLowerCase().endsWith(ext))) {
       toast.error(`Only ${acceptLabel} files are accepted`); return
     }
+    setResult(null)
     setFile(f)
   }, [exts, acceptLabel])
+
+  function downloadErrors(errors: BulkResult['errors']) {
+    const esc = (s: string) => `"${String(s).replace(/"/g, '""')}"`
+    const rows = ['row,error', ...errors.map(e => `${e.row},${esc(e.message)}`)]
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv' })
+    const url  = URL.createObjectURL(blob)
+    const a    = document.createElement('a')
+    a.href = url; a.download = templateFilename.replace(/\.csv$/i, '') + '_errors.csv'; a.click()
+    URL.revokeObjectURL(url)
+  }
 
   function onDrop(e: React.DragEvent) {
     e.preventDefault(); setDragging(false)
@@ -68,34 +80,17 @@ export function BulkUploadButton({
     setLoading(true)
     try {
       const res    = await onUpload(file)
-      const result = res.data.data
-      if (result.errors.length === 0) {
-        toast.success(`Imported ${result.created} record${result.created !== 1 ? 's' : ''}`)
-      } else {
-        toast.custom(() => (
-          <div className="bg-white rounded-xl shadow-lg border border-gray-200 p-4 max-w-sm w-full">
-            <div className="flex items-center gap-2 mb-3">
-              <CheckCircle2 size={15} className="text-emerald-500 shrink-0" />
-              <p className="text-sm font-semibold text-gray-900">
-                Imported {result.created} · {result.errors.length} failed
-              </p>
-            </div>
-            <div className="space-y-1.5 max-h-40 overflow-y-auto">
-              {result.errors.map(err => (
-                <div key={err.row} className="flex items-start gap-2">
-                  <AlertCircle size={12} className="text-red-400 mt-0.5 shrink-0" />
-                  <p className="text-xs text-gray-600">
-                    <span className="font-medium">Row {err.row}:</span> {err.message}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        ), { duration: 7000 })
-      }
+      const data   = res.data.data
       onSuccess()
       setFile(null)
-      setOpen(false)
+      if (data.errors.length === 0) {
+        toast.success(`Imported ${data.created} record${data.created !== 1 ? 's' : ''}`)
+        setResult(null)
+        setOpen(false)
+      } else {
+        // Keep the drawer open and show which rows failed so they can be fixed and re-uploaded.
+        setResult(data)
+      }
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Upload failed'
       toast.error(msg)
@@ -108,6 +103,7 @@ export function BulkUploadButton({
     if (loading) return
     setOpen(false)
     setFile(null)
+    setResult(null)
   }
 
   return (
@@ -153,6 +149,44 @@ export function BulkUploadButton({
 
             {/* Body — scrollable */}
             <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
+
+              {/* Result of last upload — persists so failed rows can be fixed and re-uploaded */}
+              {result && result.errors.length > 0 && (
+                <div className="rounded-lg border border-red-200 bg-red-50 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <AlertCircle size={15} className="text-red-500 shrink-0" />
+                      <p className="text-sm font-semibold text-gray-900">
+                        {result.created > 0
+                          ? `Imported ${result.created} · ${result.errors.length} failed`
+                          : `${result.errors.length} row${result.errors.length !== 1 ? 's' : ''} failed`}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => downloadErrors(result.errors)}
+                      className="flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-lg border border-red-200 bg-white text-red-600 hover:bg-red-50 transition-colors shrink-0"
+                    >
+                      <Download size={12} />
+                      Export
+                    </button>
+                  </div>
+                  <p className="text-xs text-gray-600">
+                    Fix these rows in your file, then drop the corrected file below and Save again.
+                    Successful rows were already imported — remove them to avoid duplicates.
+                  </p>
+                  <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                    {result.errors.map(err => (
+                      <div key={err.row} className="flex items-start gap-2">
+                        <span className="text-[10px] font-bold text-red-600 bg-red-100 rounded px-1.5 py-0.5 shrink-0 mt-0.5">
+                          Row {err.row}
+                        </span>
+                        <p className="text-xs text-gray-700 leading-relaxed">{err.message}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Download template */}
               <div className="flex items-center justify-between p-3 rounded-lg bg-gray-50 border border-gray-200">
