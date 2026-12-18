@@ -169,7 +169,7 @@ function TenantDialog({ open, onClose, tenant }: { open: boolean; onClose: () =>
         <form onSubmit={handleSubmit(d => mutation.mutate(d))} className="px-6 py-5 space-y-6">
           <section>
             <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Company</p>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-6">
               <Field label="Company Name" name="companyName" required />
               <SubdomainField disabled={isEdit} />
               <Field label="Owner Name" name="ownerName" />
@@ -225,7 +225,7 @@ function TenantDialog({ open, onClose, tenant }: { open: boolean; onClose: () =>
           {!isEdit && (
             <section>
               <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Initial Admin User</p>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-6">
                 <Field label="Admin Full Name" name="adminFullName" required />
                 <Field label="Admin Mobile (US, 10 digits)" name="adminMobileNumber" required />
                 <Field label="PIN (4 digits)" name="adminPin" required />

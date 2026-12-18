@@ -178,7 +178,7 @@ function LogSamplePanel({ open, onClose, wells, users }: {
               </label>
               <SearchableDropdown options={userOptions} value={collectedById} onChange={v => setCollectedById(v ?? '')} placeholder="Service tech or account rep…" showClear />
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-6">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Collected At</label>
                 <input type="datetime-local" value={collectedAt} onChange={e => setCollectedAt(e.target.value)}
@@ -325,7 +325,7 @@ function ResultsPanel({ sample, onClose }: { sample: LabSampleRecord; onClose: (
 
             {isWater && (<>
               {divider('Water Analysis')}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-6">
                 {([
                   ['Calcium (Ca) mg/L', calcium, setCalcium],
                   ['Magnesium (Mg) mg/L', magnesium, setMagnesium],
@@ -346,7 +346,7 @@ function ResultsPanel({ sample, onClose }: { sample: LabSampleRecord; onClose: (
                 ))}
               </div>
               {divider('Bacteriological')}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-6">
                 <div className="space-y-1">
                   <label className={lbl}>SRB Count cells/mL</label>
                   <input type="number" step="1" value={srbCount} onChange={e => setSrbCount(e.target.value)} className={inp} placeholder="—" />
@@ -384,7 +384,7 @@ function ResultsPanel({ sample, onClose }: { sample: LabSampleRecord; onClose: (
 
             {isCoupon && (<>
               {divider('Corrosion Wheel')}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-6">
                 <div className="space-y-1">
                   <label className={lbl}>Corrosion Rate mils/yr</label>
                   <input type="number" step="any" value={corrosionRate} onChange={e => setCorrosionRate(e.target.value)} className={inp} placeholder="—" />
@@ -402,7 +402,7 @@ function ResultsPanel({ sample, onClose }: { sample: LabSampleRecord; onClose: (
               <span>Paraffin Testing</span><span>{showParaffin ? '▲ Hide' : '▼ Add'}</span>
             </button>
             {showParaffin && (
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-6">
                 <div className="space-y-1"><label className={lbl}>Pour Point °F</label>
                   <input type="number" step="any" value={pourPoint} onChange={e => setPourPoint(e.target.value)} className={inp} placeholder="—" /></div>
                 <div className="space-y-1"><label className={lbl}>Inhibitor Effectiveness %</label>

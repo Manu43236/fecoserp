@@ -157,7 +157,7 @@ function LeaseFormPanel({
             </div>
 
             {/* County + State */}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-6">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">County</label>
                 <input
@@ -183,7 +183,7 @@ function LeaseFormPanel({
               <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide flex items-center gap-1.5">
                 <Navigation size={11} className="text-gray-400" /> GPS Coordinates
               </label>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-6">
                 <input
                   {...register('gpsLat')}
                   placeholder="Latitude (31.xxx)"
