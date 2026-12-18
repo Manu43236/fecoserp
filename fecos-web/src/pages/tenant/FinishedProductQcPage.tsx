@@ -146,7 +146,7 @@ function CreatePanel({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">Quantity *</label>
               <input type="number" min="0" step="0.01" value={form.quantity || ''}
@@ -259,7 +259,7 @@ function ResultsPanel({ batch, onClose, onSaved }: {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">pH</label>
               <input type="number" step="0.01" min="0" max="14"

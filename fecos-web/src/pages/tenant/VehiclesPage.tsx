@@ -106,7 +106,7 @@ function VehiclePanel({ vehicle, onClose, onSaved }: {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">Make *</label>
               <input value={form.make} onChange={e => set('make', e.target.value)}
@@ -121,7 +121,7 @@ function VehiclePanel({ vehicle, onClose, onSaved }: {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">Year *</label>
               <input type="number" min="1990" max={CURRENT_YEAR + 1} value={form.year}
@@ -144,7 +144,7 @@ function VehiclePanel({ vehicle, onClose, onSaved }: {
               placeholder="17-character VIN" />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">DOT # <span className="text-gray-400">(optional)</span></label>
               <input value={form.dotNumber || ''} onChange={e => set('dotNumber', e.target.value)}
