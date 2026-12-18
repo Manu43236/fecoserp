@@ -106,7 +106,7 @@ function VehiclePanel({ vehicle, onClose, onSaved }: {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-6">
+          <div className="grid grid-cols-2 gap-8">
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">Make *</label>
               <input value={form.make} onChange={e => set('make', e.target.value)}
@@ -121,7 +121,7 @@ function VehiclePanel({ vehicle, onClose, onSaved }: {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-6">
+          <div className="grid grid-cols-2 gap-8">
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">Year *</label>
               <input type="number" min="1990" max={CURRENT_YEAR + 1} value={form.year}
@@ -144,7 +144,7 @@ function VehiclePanel({ vehicle, onClose, onSaved }: {
               placeholder="17-character VIN" />
           </div>
 
-          <div className="grid grid-cols-2 gap-6">
+          <div className="grid grid-cols-2 gap-8">
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">DOT # <span className="text-gray-400">(optional)</span></label>
               <input value={form.dotNumber || ''} onChange={e => set('dotNumber', e.target.value)}
@@ -238,7 +238,7 @@ function VehicleDrawer({ vehicle, onClose, onEdit, onDeleted }: {
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
           <div>
             <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Vehicle Info</h3>
-            <div className="grid grid-cols-2 gap-6">
+            <div className="grid grid-cols-2 gap-8">
               {field('Type',          typeBadge(vehicle.vehicleType))}
               {field('Status',        statusDot(vehicle.status))}
               {field('Make',          vehicle.make)}
@@ -250,7 +250,7 @@ function VehicleDrawer({ vehicle, onClose, onEdit, onDeleted }: {
 
           <div>
             <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Compliance & Tracking</h3>
-            <div className="grid grid-cols-2 gap-6">
+            <div className="grid grid-cols-2 gap-8">
               {field('VIN',           vehicle.vinNumber   ? <span className="font-mono text-xs">{vehicle.vinNumber}</span>   : null)}
               {field('DOT #',         vehicle.dotNumber   ? <span className="font-mono">{vehicle.dotNumber}</span>           : null)}
               {field('Current Mileage', vehicle.currentMileage != null ? `${vehicle.currentMileage.toLocaleString()} mi` : null)}

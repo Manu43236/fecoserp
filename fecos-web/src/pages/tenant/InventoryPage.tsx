@@ -176,7 +176,7 @@ function ProductFormPanel({
                 className="w-full h-10 px-3 text-sm rounded-lg border border-gray-200 outline-none transition focus:ring-2 focus:ring-red-100" />
             </div>
             <div className="border-t border-gray-100" />
-            <div className="grid grid-cols-2 gap-6">
+            <div className="grid grid-cols-2 gap-8">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Category *</label>
                 <SearchableDropdown options={categoryOptions} value={watch('category')} onChange={v => setValue('category', v ?? '')} placeholder="Select" showClear={false} />
@@ -984,7 +984,7 @@ function TransactionFormPanel({ open, onClose }: { open: boolean; onClose: () =>
 
             <div className="border-t border-gray-100" />
 
-            <div className="grid grid-cols-2 gap-6">
+            <div className="grid grid-cols-2 gap-8">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Quantity *</label>
                 <input

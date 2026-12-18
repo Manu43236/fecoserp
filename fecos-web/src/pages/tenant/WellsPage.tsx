@@ -145,7 +145,7 @@ function WellFormPanel({
             <div className="border-t border-gray-100" />
 
             {/* Well Name + Number */}
-            <div className="grid grid-cols-2 gap-6">
+            <div className="grid grid-cols-2 gap-8">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
                   Well Name <span className="text-red-500">*</span>
