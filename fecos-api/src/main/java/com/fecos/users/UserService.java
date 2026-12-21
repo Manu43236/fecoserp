@@ -23,10 +23,6 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final RefNumberService refNumberService;
 
-    /** Roles that require the user to belong to at least one yard. */
-    private static final Set<Role> YARD_REQUIRED = Set.of(
-            Role.SERVICE_TECH, Role.TRUCK_DRIVER, Role.ACCOUNT_REP);
-
     public List<UserResponse> findAll() {
         UUID tenantId = currentTenantId();
         return userRepository.findAllByTenantIdAndIsDeletedFalseOrderByCreatedAtDesc(tenantId)
@@ -46,7 +42,7 @@ public class UserService {
             throw new IllegalArgumentException("Mobile number already registered in this tenant");
 
         Set<Role> roles = validateRoles(req.getRoles());
-        Set<UUID> yardIds = validateYards(req.getRoles(), req.getYardIds(), tenantId);
+        Set<UUID> yardIds = validateYards(req.getYardIds(), tenantId);
 
         UserEntity user = new UserEntity();
         user.setTenantId(tenantId);
@@ -69,7 +65,7 @@ public class UserService {
         user.setFullName(req.getFullName());
         user.setEmail(req.getEmail());
         user.setRoles(validateRoles(req.getRoles()));
-        user.setYardIds(validateYards(req.getRoles(), req.getYardIds(), user.getTenantId()));
+        user.setYardIds(validateYards(req.getYardIds(), user.getTenantId()));
         return toResponse(userRepository.save(user));
     }
 
@@ -95,7 +91,7 @@ public class UserService {
             throw new IllegalArgumentException("Mobile number already registered in this tenant");
 
         Set<Role> roles = validateRoles(req.getRoles());
-        Set<UUID> yardIds = validateYards(req.getRoles(), req.getYardIds(), tenantId);
+        Set<UUID> yardIds = validateYards(req.getYardIds(), tenantId);
 
         UserEntity user = new UserEntity();
         user.setTenantId(tenantId);
@@ -120,7 +116,7 @@ public class UserService {
         user.setFullName(req.getFullName());
         user.setEmail(req.getEmail());
         user.setRoles(validateRoles(req.getRoles()));
-        user.setYardIds(validateYards(req.getRoles(), req.getYardIds(), user.getTenantId()));
+        user.setYardIds(validateYards(req.getYardIds(), user.getTenantId()));
         return toResponse(userRepository.save(user));
     }
 
@@ -160,12 +156,9 @@ public class UserService {
         return roles;
     }
 
-    /** A user with a field/field-facing role must belong to at least one (valid) yard. */
-    private Set<UUID> validateYards(Set<Role> roles, Set<UUID> requested, UUID tenantId) {
+    /** Yards are optional; any provided yard must be a valid yard for the tenant. */
+    private Set<UUID> validateYards(Set<UUID> requested, UUID tenantId) {
         Set<UUID> yardIds = requested == null ? new HashSet<>() : new HashSet<>(requested);
-        boolean yardRequired = roles != null && roles.stream().anyMatch(YARD_REQUIRED::contains);
-        if (yardRequired && yardIds.isEmpty())
-            throw new IllegalArgumentException("Service techs, drivers, and account reps must be assigned to at least one yard");
         for (UUID yardId : yardIds) {
             yardRepository.findByIdAndTenantIdAndIsDeletedFalse(yardId, tenantId)
                     .orElseThrow(() -> new IllegalArgumentException("Selected yard was not found"));

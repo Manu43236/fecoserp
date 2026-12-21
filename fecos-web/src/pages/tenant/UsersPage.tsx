@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useForm } from 'react-hook-form'
+import { useForm, type UseFormReturn } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import toast from 'react-hot-toast'
@@ -11,7 +11,7 @@ import {
 import { usersApi, type UserRecord, type CreateUserPayload, type UpdateUserPayload } from '@/api/users'
 import { yardsApi } from '@/api/yards'
 import { coverageApi, type CoverageSelection } from '@/api/coverage'
-import { RoleFilterDropdown, ROLES, roleMap, RoleBadges, sortRoles, isFieldRole, isMobileRole } from '@/components/ui/RoleFilterDropdown'
+import { RoleFilterDropdown, ROLES, roleMap, RoleBadges, sortRoles, isMobileRole } from '@/components/ui/RoleFilterDropdown'
 import { RoleMultiSelect } from '@/components/ui/RoleMultiSelect'
 import { YardMultiSelect } from '@/components/ui/YardMultiSelect'
 import { CoverageEditor } from '@/components/users/CoverageEditor'
@@ -50,23 +50,18 @@ const roleYardFields = {
   roles:   z.array(z.string()).min(1, 'Select at least one role'),
   yardIds: z.array(z.string()),
 }
-/** Field-facing roles must have at least one yard assigned. */
-const requireYards = (d: { roles: string[]; yardIds: string[] }, ctx: z.RefinementCtx) => {
-  if (d.roles.some(isFieldRole) && d.yardIds.length === 0)
-    ctx.addIssue({ path: ['yardIds'], code: z.ZodIssueCode.custom, message: 'Assign at least one yard for field roles' })
-}
 const createSchema = z.object({
   fullName:     z.string().min(1, 'Required'),
   mobileNumber: z.string().regex(/^[2-9]\d{9}$/, 'Enter a valid US 10-digit number'),
   pin:          z.string().regex(/^\d{4}$/, 'PIN must be exactly 4 digits'),
   email:        z.string().email('Invalid email').optional().or(z.literal('')),
   ...roleYardFields,
-}).superRefine(requireYards)
+})
 const editSchema = z.object({
   fullName: z.string().min(1, 'Required'),
   email:    z.string().email('Invalid email').optional().or(z.literal('')),
   ...roleYardFields,
-}).superRefine(requireYards)
+})
 type CreateForm = z.infer<typeof createSchema>
 type EditForm   = z.infer<typeof editSchema>
 
@@ -99,14 +94,15 @@ function UserFormPanel({ open, onClose, user }: { open: boolean; onClose: () => 
     }
   }, [open, user?.id])
 
-  const form = isEdit ? editForm : createForm
+  // Both forms share fullName/email/roles/yardIds (EditForm's fields). Narrow the
+  // union to that shared shape so register/watch/setValue are callable.
+  const form = (isEdit ? editForm : createForm) as UseFormReturn<EditForm>
   const selectedRoles = form.watch('roles')
   const selectedYards  = form.watch('yardIds')
   // roles/yardIds are custom multi-selects (never register()-ed), so RHF's reValidate
   // never fires for them — the cross-field "needs a yard" refine error goes stale after
   // the first submit. Re-run validation on change once the form has been submitted.
   const revalidate = () => { if (form.formState.isSubmitted) void form.trigger() }
-  const yardsRequired  = selectedRoles.some(isFieldRole)
   const isAccountRep   = selectedRoles.includes('ACCOUNT_REP')
 
   const [coverage, setCoverage] = useState<CoverageSelection>({ clientIds: [], leaseIds: [], wellIds: [] })
@@ -239,17 +235,12 @@ function UserFormPanel({ open, onClose, user }: { open: boolean; onClose: () => 
             <div className="space-y-2">
               <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 uppercase tracking-wide">
                 <MapPin size={11} /> Yards
-                {yardsRequired
-                  ? <span className="text-red-500">*</span>
-                  : <span className="text-gray-400 font-normal normal-case">(optional)</span>}
+                <span className="text-gray-400 font-normal normal-case">(optional)</span>
               </label>
               <p className="text-[11px] text-gray-400 -mt-1">
-                {yardsRequired
-                  ? 'Field roles (Service Tech, Truck Driver, Account Rep) must be assigned to at least one yard.'
-                  : 'Back-office roles can optionally be scoped to yards.'}
+                Scope this user to one or more yards.
               </p>
-              <YardMultiSelect value={selectedYards} onChange={v => { form.setValue('yardIds', v, { shouldValidate: true }); revalidate() }} yards={yards} />
-              {form.formState.errors.yardIds && <p className="text-red-500 text-xs">{form.formState.errors.yardIds.message}</p>}
+              <YardMultiSelect value={selectedYards} onChange={v => form.setValue('yardIds', v)} yards={yards} />
             </div>
 
             {/* Account Rep coverage */}
