@@ -7,6 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import toast from 'react-hot-toast'
 import { saUsersApi, type SAUserRecord, type SACreateUserPayload } from '@/api/users'
 import type { UpdateUserPayload } from '@/api/users'
+import { saApi } from '@/api/superadmin'
 import { RoleFilterDropdown, ROLES, roleMap, RoleBadges } from '@/components/ui/RoleFilterDropdown'
 import { RoleMultiSelect } from '@/components/ui/RoleMultiSelect'
 import { SearchableDropdown } from '@/components/ui/SearchableDropdown'
@@ -471,9 +472,14 @@ export function SAUsersPage() {
     yardNames: u.yardNames ?? [],
   }))
 
-  const tenants = Array.from(
-    new Map(users.filter(u => u.tenantId).map(u => [u.tenantId!, u.tenantName])).entries()
-  ).sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => ({ id, name }))
+  const { data: tenantData } = useQuery({
+    queryKey: ['sa-tenants'],
+    queryFn: () => saApi.listTenants().then(r => r.data.data ?? []),
+  })
+
+  const tenants = (tenantData ?? [])
+    .map(t => ({ id: t.id, name: t.companyName }))
+    .sort((a, b) => a.name.localeCompare(b.name))
 
   const filtered = users.filter(u => {
     const matchesTenant = !tenantFilter || u.tenantId === tenantFilter
