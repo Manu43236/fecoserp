@@ -388,7 +388,7 @@ export default function TanksPage() {
             <SearchableDropdown
               options={OWNER_FILTER_OPTIONS}
               value={ownerFilter}
-              onChange={v => { setOwnerFilter(v); setPage(0) }}
+              onChange={v => { setOwnerFilter(v ?? ''); setPage(0) }}
               placeholder="All Owners"
               showClear
             />
@@ -397,7 +397,7 @@ export default function TanksPage() {
             <SearchableDropdown
               options={STATUS_FILTER_OPTIONS}
               value={statusFilter}
-              onChange={v => { setStatusFilter(v); setPage(0) }}
+              onChange={v => { setStatusFilter(v ?? ''); setPage(0) }}
               placeholder="All Statuses"
               showClear
             />
