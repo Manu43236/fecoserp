@@ -102,6 +102,10 @@ function UserFormPanel({ open, onClose, user }: { open: boolean; onClose: () => 
   const form = isEdit ? editForm : createForm
   const selectedRoles = form.watch('roles')
   const selectedYards  = form.watch('yardIds')
+  // roles/yardIds are custom multi-selects (never register()-ed), so RHF's reValidate
+  // never fires for them — the cross-field "needs a yard" refine error goes stale after
+  // the first submit. Re-run validation on change once the form has been submitted.
+  const revalidate = () => { if (form.formState.isSubmitted) void form.trigger() }
   const yardsRequired  = selectedRoles.some(isFieldRole)
   const isAccountRep   = selectedRoles.includes('ACCOUNT_REP')
 
@@ -225,7 +229,7 @@ function UserFormPanel({ open, onClose, user }: { open: boolean; onClose: () => 
             <div className="space-y-2">
               <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Roles <span className="text-red-500">*</span></label>
               <p className="text-[11px] text-gray-400 -mt-1">A user can hold more than one role — permissions are combined.</p>
-              <RoleMultiSelect value={selectedRoles} onChange={v => form.setValue('roles', v, { shouldValidate: true })} />
+              <RoleMultiSelect value={selectedRoles} onChange={v => { form.setValue('roles', v, { shouldValidate: true }); revalidate() }} />
               {form.formState.errors.roles && <p className="text-red-500 text-xs">{form.formState.errors.roles.message}</p>}
             </div>
 
@@ -244,7 +248,7 @@ function UserFormPanel({ open, onClose, user }: { open: boolean; onClose: () => 
                   ? 'Field roles (Service Tech, Truck Driver, Account Rep) must be assigned to at least one yard.'
                   : 'Back-office roles can optionally be scoped to yards.'}
               </p>
-              <YardMultiSelect value={selectedYards} onChange={v => form.setValue('yardIds', v, { shouldValidate: true })} yards={yards} />
+              <YardMultiSelect value={selectedYards} onChange={v => { form.setValue('yardIds', v, { shouldValidate: true }); revalidate() }} yards={yards} />
               {form.formState.errors.yardIds && <p className="text-red-500 text-xs">{form.formState.errors.yardIds.message}</p>}
             </div>
 
