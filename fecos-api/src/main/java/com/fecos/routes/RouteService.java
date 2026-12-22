@@ -339,6 +339,14 @@ public class RouteService {
         RouteStopEntity stop = stopRepository.findByIdAndRouteIdAndIsDeletedFalse(stopId, routeId)
                 .orElseThrow(() -> new EntityNotFoundException("Stop not found"));
 
+        // Idempotent replay guard: a dropped response makes the mobile sync queue retry the
+        // same deliver. The first call already set actualQtyDelivered and logged the tank
+        // REFILLED event (both committed in this transaction), so re-applying would raise the
+        // tank a second time. Once the stop is COMPLETED, treat repeats as no-ops.
+        if (stop.getStatus() == RouteStopStatus.COMPLETED) {
+            return toResponse(r, true);
+        }
+
         stop.setStatus(RouteStopStatus.COMPLETED);
         if (req.getLat() != null) stop.setDeliveryLat(req.getLat());
         if (req.getLng() != null) stop.setDeliveryLng(req.getLng());
@@ -369,6 +377,18 @@ public class RouteService {
                                         TreatmentPlanStatus.ACTIVE)
                                         .ifPresent(line -> {
                                             if (line.getTankId() != null) {
+                                                // Hard-block: never deliver more than the tank can hold (P0-1 AC7).
+                                                // Thrown outside the refill try/catch so it rolls back the whole
+                                                // delivery (@Transactional) instead of being swallowed.
+                                                BigDecimal remaining =
+                                                        tankService.remainingCapacityGallons(line.getTankId());
+                                                if (qty.compareTo(remaining) > 0) {
+                                                    throw new IllegalArgumentException(
+                                                            "Delivered quantity (" + qty.stripTrailingZeros().toPlainString()
+                                                            + ") exceeds the tank's remaining capacity ("
+                                                            + remaining.stripTrailingZeros().toPlainString()
+                                                            + " gal). Reduce the quantity, or mark the stop as 'Tank full'.");
+                                                }
                                                 TankEventRequest event = new TankEventRequest();
                                                 event.setEventType(TankEventType.REFILLED);
                                                 event.setAmountGallons(qty);
@@ -401,6 +421,10 @@ public class RouteService {
     @Transactional
     public RouteResponse returnInventory(UUID routeId, ReturnInventoryRequest req) {
         RouteEntity r = findForTenant(routeId);
+        // Idempotent replay guard: a retried sync must not create a second return receipt.
+        if (r.getStatus() == RouteStatus.COMPLETED) {
+            return toResponse(r, true);
+        }
         if (req.getItems() != null && !req.getItems().isEmpty() && r.getWarehouseId() != null) {
             inventoryService.returnForRoute(
                     r.getTenantId(), currentUserId(), currentUserName(),

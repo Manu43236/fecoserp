@@ -184,6 +184,15 @@ public class TankService {
         return calculateCurrentLevel(tankId, tank.getCapacityGallons());
     }
 
+    /** Gallons the tank can still accept right now (capacity − current level), never below zero. */
+    public BigDecimal remainingCapacityGallons(UUID tankId) {
+        TankEntity tank = findForTenant(tankId);
+        BigDecimal levelPct = calculateCurrentLevel(tankId, tank.getCapacityGallons());
+        BigDecimal currentGallons = levelPct.multiply(tank.getCapacityGallons())
+                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+        return tank.getCapacityGallons().subtract(currentGallons).max(BigDecimal.ZERO);
+    }
+
     // ── Level Calculation (dead reckoning) ────────────────────────────────────────
 
     BigDecimal calculateCurrentLevel(UUID tankId, BigDecimal capacityGallons) {

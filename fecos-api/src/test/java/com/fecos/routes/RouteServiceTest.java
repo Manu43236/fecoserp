@@ -21,12 +21,21 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import com.fecos.tanks.TankEventRequest;
+import com.fecos.tanks.TankEventType;
+
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -122,5 +131,146 @@ class RouteServiceTest {
         assertThatThrownBy(() -> service().updateStatus(ROUTE, RouteStatus.IN_PROGRESS))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("current route");
+    }
+
+    // ── P0-1: mobile delivery parity + idempotency ────────────────────────────────
+
+    private static final UUID STOP    = UUID.randomUUID();
+    private static final UUID ITEM    = UUID.randomUUID();
+    private static final UUID WELL    = UUID.randomUUID();
+    private static final UUID PRODUCT = UUID.randomUUID();
+    private static final UUID TANK    = UUID.randomUUID();
+
+    private RouteStopEntity stop(RouteStopStatus status) {
+        var s = new RouteStopEntity();
+        s.setId(STOP);
+        s.setTenantId(TENANT);
+        s.setRouteId(ROUTE);
+        s.setWellId(WELL);
+        s.setStatus(status);
+        return s;
+    }
+
+    private RouteStopItemEntity item() {
+        var i = new RouteStopItemEntity();
+        i.setId(ITEM);
+        i.setTenantId(TENANT);
+        i.setStopId(STOP);
+        i.setProductId(PRODUCT);
+        i.setQuantity(new BigDecimal("100"));
+        i.setUnit("GAL");
+        return i;
+    }
+
+    private DeliverStopRequest deliverReq(BigDecimal actualQty) {
+        var req = new DeliverStopRequest();
+        var d = new DeliverStopRequest.ItemDelivery();
+        d.setItemId(ITEM);
+        d.setActualQty(actualQty);
+        req.setItems(List.of(d));
+        return req;
+    }
+
+    // Keeps toResponse() cheap: no stops/driver/warehouse to expand.
+    private void stubEmptyToResponse() {
+        lenient().when(stopRepository.findAllByRouteIdAndIsDeletedFalseOrderBySequenceOrderAsc(ROUTE))
+                .thenReturn(List.of());
+    }
+
+    @Test
+    @DisplayName("deliver on a pending stop refills the linked tank by the delivered qty exactly once")
+    void deliver_pendingStop_refillsTankOnce() {
+        var line = new com.fecos.programs.TreatmentPlanLineEntity();
+        line.setTankId(TANK);
+
+        when(routeRepository.findByIdAndTenantIdAndIsDeletedFalse(ROUTE, TENANT))
+                .thenReturn(Optional.of(route(UUID.randomUUID(), UUID.randomUUID(), RouteStatus.IN_PROGRESS)));
+        when(stopRepository.findByIdAndRouteIdAndIsDeletedFalse(STOP, ROUTE))
+                .thenReturn(Optional.of(stop(RouteStopStatus.PENDING)));
+        when(itemRepository.findByIdAndStopIdAndIsDeletedFalse(ITEM, STOP))
+                .thenReturn(Optional.of(item()));
+        when(planLineRepository.findActiveLineForWellAndProduct(
+                eq(TENANT), eq(WELL), eq(PRODUCT), eq(com.fecos.programs.TreatmentPlanStatus.ACTIVE)))
+                .thenReturn(Optional.of(line));
+        when(tankService.remainingCapacityGallons(TANK)).thenReturn(new BigDecimal("500"));
+        stubEmptyToResponse();
+
+        service().deliverStop(ROUTE, STOP, deliverReq(new BigDecimal("100")));
+
+        var captor = org.mockito.ArgumentCaptor.forClass(TankEventRequest.class);
+        verify(tankService).logEvent(eq(TANK), captor.capture());
+        org.assertj.core.api.Assertions.assertThat(captor.getValue().getEventType())
+                .isEqualTo(TankEventType.REFILLED);
+        org.assertj.core.api.Assertions.assertThat(captor.getValue().getAmountGallons())
+                .isEqualByComparingTo("100");
+    }
+
+    @Test
+    @DisplayName("deliver replay on an already-completed stop does not refill the tank again")
+    void deliver_completedStop_isIdempotent() {
+        var line = new com.fecos.programs.TreatmentPlanLineEntity();
+        line.setTankId(TANK);
+
+        when(routeRepository.findByIdAndTenantIdAndIsDeletedFalse(ROUTE, TENANT))
+                .thenReturn(Optional.of(route(UUID.randomUUID(), UUID.randomUUID(), RouteStatus.IN_PROGRESS)));
+        when(stopRepository.findByIdAndRouteIdAndIsDeletedFalse(STOP, ROUTE))
+                .thenReturn(Optional.of(stop(RouteStopStatus.COMPLETED)));
+        // Full refill path is stubbed leniently: the guard must short-circuit before any of
+        // it runs. Without the guard these make the tank refill fire and the test fails.
+        lenient().when(itemRepository.findByIdAndStopIdAndIsDeletedFalse(ITEM, STOP))
+                .thenReturn(Optional.of(item()));
+        lenient().when(planLineRepository.findActiveLineForWellAndProduct(
+                eq(TENANT), eq(WELL), eq(PRODUCT), eq(com.fecos.programs.TreatmentPlanStatus.ACTIVE)))
+                .thenReturn(Optional.of(line));
+        stubEmptyToResponse();
+
+        service().deliverStop(ROUTE, STOP, deliverReq(new BigDecimal("100")));
+
+        verify(tankService, never()).logEvent(any(), any());
+        verify(itemRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("deliver is hard-blocked when the quantity exceeds remaining tank capacity (P0-1 AC7)")
+    void deliver_overTankCapacity_rejected() {
+        var line = new com.fecos.programs.TreatmentPlanLineEntity();
+        line.setTankId(TANK);
+
+        when(routeRepository.findByIdAndTenantIdAndIsDeletedFalse(ROUTE, TENANT))
+                .thenReturn(Optional.of(route(UUID.randomUUID(), UUID.randomUUID(), RouteStatus.IN_PROGRESS)));
+        when(stopRepository.findByIdAndRouteIdAndIsDeletedFalse(STOP, ROUTE))
+                .thenReturn(Optional.of(stop(RouteStopStatus.PENDING)));
+        when(itemRepository.findByIdAndStopIdAndIsDeletedFalse(ITEM, STOP))
+                .thenReturn(Optional.of(item()));
+        when(planLineRepository.findActiveLineForWellAndProduct(
+                eq(TENANT), eq(WELL), eq(PRODUCT), eq(com.fecos.programs.TreatmentPlanStatus.ACTIVE)))
+                .thenReturn(Optional.of(line));
+        when(tankService.remainingCapacityGallons(TANK)).thenReturn(new BigDecimal("50"));
+
+        assertThatThrownBy(() -> service().deliverStop(ROUTE, STOP, deliverReq(new BigDecimal("100"))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("remaining capacity");
+
+        verify(tankService, never()).logEvent(any(), any());
+    }
+
+    @Test
+    @DisplayName("return-inventory replay on a completed route does not create a second return")
+    void returnInventory_completedRoute_isIdempotent() {
+        when(routeRepository.findByIdAndTenantIdAndIsDeletedFalse(ROUTE, TENANT))
+                .thenReturn(Optional.of(route(UUID.randomUUID(), UUID.randomUUID(), RouteStatus.COMPLETED)));
+        stubEmptyToResponse();
+
+        var req = new ReturnInventoryRequest();
+        var ri = new ReturnInventoryRequest.ReturnItem();
+        ri.setProductId(PRODUCT);
+        ri.setQty(new BigDecimal("25"));
+        ri.setUnit("GAL");
+        req.setItems(List.of(ri));
+
+        service().returnInventory(ROUTE, req);
+
+        verify(inventoryService, never()).returnForRoute(
+                any(), any(), any(), any(), any(), any(), anyList());
     }
 }
