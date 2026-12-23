@@ -32,6 +32,7 @@ public class TenantController {
                 .darkColor(tenant.getDarkColor())
                 .accentColor(tenant.getAccentColor())
                 .plan(tenant.getPlan().name())
+                .timezone(tenant.getTimezone() != null ? tenant.getTimezone() : "America/Chicago")
                 .build();
 
         return ResponseEntity.ok(ApiResponse.ok(config));

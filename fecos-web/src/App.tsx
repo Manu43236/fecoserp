@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom'
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, MutationCache, useQuery } from '@tanstack/react-query'
 import { Toaster } from 'react-hot-toast'
 import { authApi } from '@/api/auth'
 import { useTenantStore } from '@/store/tenantStore'
@@ -37,8 +37,14 @@ import ServiceVisitsPage from '@/pages/tenant/ServiceVisitsPage'
 import DashboardPage from '@/pages/tenant/DashboardPage'
 import ReportsPage from '@/pages/tenant/ReportsPage'
 
+// ponytail: global refetch after any successful mutation — F5-equivalent freshness
+// in one place instead of hand-wiring invalidateQueries at every call site. Broad
+// (refetches all active queries); fine at this app's scale.
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
+  mutationCache: new MutationCache({
+    onSuccess: () => { qc.invalidateQueries() },
+  }),
 })
 
 function getPortal(): 'console' | 'tenant' {

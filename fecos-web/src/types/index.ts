@@ -42,6 +42,7 @@ export interface TenantConfig {
   primaryColor: string
   darkColor: string
   accentColor: string
+  timezone?: string
 }
 
 export interface AuthTokens {

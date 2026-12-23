@@ -95,6 +95,8 @@ public class DashboardService {
 
     private DashboardResponse buildAdmin(UUID tenantId, LocalDate today, LocalDateTime dayStart) {
         TankCounts tc = tankCounts(tenantId, null);
+        long labCompletedToday = labResultRepository
+                .countByTenantIdAndCompletedAtGreaterThanEqualAndIsDeletedFalse(tenantId, dayStart);
 
         return new DashboardResponse(
                 clientRepository.countByTenantIdAndIsDeletedFalse(tenantId),
@@ -107,12 +109,12 @@ public class DashboardService {
                 activeRoutes(tenantId, today),
                 routeRepository.countByTenantIdAndStatusAndRouteDateAndIsDeletedFalse(tenantId, RouteStatus.COMPLETED, today),
                 labPending(tenantId),
-                labResultRepository.countByTenantIdAndCompletedAtGreaterThanEqualAndIsDeletedFalse(tenantId, dayStart),
+                labCompletedToday,
                 labResultRepository.countByTenantIdAndApprovalStatusAndIsDeletedFalse(tenantId, ApprovalStatus.PENDING_REVIEW),
                 labResultRepository.countByTenantIdAndHasCriticalValuesTrueAndIsDeletedFalse(tenantId),
                 tc.critical(), tc.warning(), tc.healthy(),
                 serviceReportRepository.countByTenantIdAndSoarTrueAndSoarAckByIsNullAndIsDeletedFalse(tenantId),
-                0, 0, 0, 0,   // lab-tech only
+                0, 0, labCompletedToday, 0,   // lab-tech: samplesCompletedToday shared with admin card
                 0, 0, 0, 0, 0, 0, 0, 0,  // account-rep only
                 leaseRepository.countByTenantIdAndIsDeletedFalse(tenantId)
         );
@@ -122,6 +124,8 @@ public class DashboardService {
 
     private DashboardResponse buildManager(UUID tenantId, LocalDate today, LocalDateTime dayStart) {
         TankCounts tc = tankCounts(tenantId, null);
+        long labCompletedToday = labResultRepository
+                .countByTenantIdAndCompletedAtGreaterThanEqualAndIsDeletedFalse(tenantId, dayStart);
 
         return new DashboardResponse(
                 clientRepository.countByTenantIdAndIsDeletedFalse(tenantId),
@@ -134,12 +138,12 @@ public class DashboardService {
                 activeRoutes(tenantId, today),
                 routeRepository.countByTenantIdAndStatusAndRouteDateAndIsDeletedFalse(tenantId, RouteStatus.COMPLETED, today),
                 labPending(tenantId),
-                labResultRepository.countByTenantIdAndCompletedAtGreaterThanEqualAndIsDeletedFalse(tenantId, dayStart),
+                labCompletedToday,
                 labResultRepository.countByTenantIdAndApprovalStatusAndIsDeletedFalse(tenantId, ApprovalStatus.PENDING_REVIEW),
                 labResultRepository.countByTenantIdAndHasCriticalValuesTrueAndIsDeletedFalse(tenantId),
                 tc.critical(), tc.warning(), tc.healthy(),
                 serviceReportRepository.countByTenantIdAndSoarTrueAndSoarAckByIsNullAndIsDeletedFalse(tenantId),
-                0, 0, 0, 0,
+                0, 0, labCompletedToday, 0,   // lab-tech: samplesCompletedToday shared with manager card
                 0, 0, 0, 0, 0, 0, 0, 0,
                 leaseRepository.countByTenantIdAndIsDeletedFalse(tenantId)
         );

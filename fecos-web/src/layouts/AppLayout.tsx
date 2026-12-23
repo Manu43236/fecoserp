@@ -61,8 +61,9 @@ const groupedNavByRole: Partial<Record<string, NavEntry[]>> = {
     ]},
     { kind: 'item',  label: 'Inventory', path: '/inventory', icon: Package },
     { kind: 'group', label: 'Clients', icon: Building2, children: [
-      { label: 'Clients',   path: '/clients',       icon: Building2 },
-      { label: 'Portfolio', path: '/rep/portfolio', icon: Briefcase },
+      { label: 'Clients',   path: '/clients',       icon: Building2    },
+      { label: 'Portfolio', path: '/rep/portfolio', icon: Briefcase    },
+      { label: 'Approvals', path: '/rep/approvals',  icon: CheckCircle2 },
     ]},
     { kind: 'group', label: 'Admin', icon: Settings2, children: [
       { label: 'Users',    path: '/users',    icon: Users     },
@@ -91,7 +92,8 @@ const groupedNavByRole: Partial<Record<string, NavEntry[]>> = {
     ]},
     { kind: 'item',  label: 'Inventory', path: '/inventory', icon: Package },
     { kind: 'group', label: 'Clients', icon: Building2, children: [
-      { label: 'Clients', path: '/clients', icon: Building2 },
+      { label: 'Clients',   path: '/clients',       icon: Building2    },
+      { label: 'Approvals', path: '/rep/approvals',  icon: CheckCircle2 },
     ]},
     { kind: 'item',  label: 'Reports', path: '/reports', icon: BarChart3 },
   ],

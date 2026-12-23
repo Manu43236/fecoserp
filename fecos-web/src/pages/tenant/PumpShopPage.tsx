@@ -11,6 +11,7 @@ import { clientsApi } from '@/api/clients'
 import { leasesApi } from '@/api/leases'
 import { wellsApi } from '@/api/wells'
 import { plansApi } from '@/api/plans'
+import { pumpTypesApi } from '@/api/pumpTypes'
 import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
 import { useAuthStore } from '@/store/authStore'
 
@@ -67,13 +68,6 @@ const maintenanceSchema = z.object({
 type PumpForm        = z.infer<typeof pumpSchema>
 type MaintenanceForm = z.infer<typeof maintenanceSchema>
 
-const PUMP_TYPE_OPTIONS: DropdownOption[] = [
-  { value: 'Chemical Injection Pump', label: 'Chemical Injection Pump' },
-  { value: 'Metering Pump',           label: 'Metering Pump'           },
-  { value: 'Diaphragm Pump',          label: 'Diaphragm Pump'          },
-  { value: 'Plunger Pump',            label: 'Plunger Pump'            },
-  { value: 'Peristaltic Pump',        label: 'Peristaltic Pump'        },
-]
 const OWNER_OPTIONS: DropdownOption[] = [
   { value: 'OWN',         label: 'Own'       },
   { value: 'THIRD_PARTY', label: '3rd Party' },
@@ -107,6 +101,19 @@ function PumpFormPanel({ open, pump, onClose }: { open: boolean; pump?: PumpReco
     ...clients.map(c => ({ value: c.id, label: c.companyName })),
     { value: OTHERS, label: 'Others (not a client)' },
   ]
+
+  const { data: pumpTypes = [] } = useQuery({
+    queryKey: ['pump-types'],
+    queryFn:  () => pumpTypesApi.list().then(r => r.data.data ?? []),
+    enabled:  open,
+  })
+  const pumpTypeOptions: DropdownOption[] = pumpTypes
+    .filter(t => t.isActive)
+    .map(t => ({ value: t.name, label: t.name }))
+  // keep a previously-saved type visible even if it was later deactivated
+  if (pump?.pumpType && !pumpTypeOptions.some(o => o.value === pump.pumpType)) {
+    pumpTypeOptions.push({ value: pump.pumpType, label: pump.pumpType })
+  }
 
   const { watch, setValue, handleSubmit, reset, formState: { errors } } = useForm<PumpForm>({
     resolver: zodResolver(pumpSchema),
@@ -212,7 +219,7 @@ function PumpFormPanel({ open, pump, onClose }: { open: boolean; pump?: PumpReco
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Pump Type</label>
               <SearchableDropdown
-                options={PUMP_TYPE_OPTIONS}
+                options={pumpTypeOptions}
                 value={watch('pumpType') ?? ''}
                 onChange={v => setValue('pumpType', v ?? '')}
                 placeholder="Select pump type"
@@ -794,7 +801,7 @@ export default function PumpShopPage() {
     <div className="p-6 space-y-5">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold text-gray-900">Pump Shop</h1>
+          <h1 className="text-xl font-bold text-gray-900">Pumps</h1>
           <p className="text-sm text-gray-500 mt-0.5">{total} pump{total !== 1 ? 's' : ''} in registry</p>
         </div>
         <div className="flex items-center gap-3">

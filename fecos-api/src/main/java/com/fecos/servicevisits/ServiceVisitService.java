@@ -107,7 +107,9 @@ public class ServiceVisitService {
         if (req.techId()  != null) v.setTechId(req.techId());
         if (req.visitDate() != null) v.setVisitDate(req.visitDate());
 
-        return toResponse(visitRepo.save(v), true);
+        visitRepo.save(v);
+        completePendingStopsIfVisitCompleted(v, tenantId);
+        return toResponse(v, true);
     }
 
     // ── Update status (mobile — SERVICE_TECH updates their own visit) ────────
@@ -122,6 +124,21 @@ public class ServiceVisitService {
         }
         if (status != null) v.setStatus(status);
         visitRepo.save(v);
+        completePendingStopsIfVisitCompleted(v, tenantId);
+    }
+
+    // A completed visit implies its stops are done; mark any still-PENDING stops
+    // COMPLETED so stop counts (e.g. Portfolio "n/m stops completed") stay consistent
+    // no matter how the visit got completed. SKIPPED stops are left as-is.
+    private void completePendingStopsIfVisitCompleted(ServiceVisitEntity v, UUID tenantId) {
+        if (v.getStatus() != ServiceVisitStatus.COMPLETED) return;
+        var stops = stopRepo.findAllByServiceVisitIdAndIsDeletedFalseOrderBySequenceAsc(v.getId());
+        for (var s : stops) {
+            if (s.getStatus() == ServiceVisitStopStatus.PENDING) {
+                s.setStatus(ServiceVisitStopStatus.COMPLETED);
+                stopRepo.save(s);
+            }
+        }
     }
 
     // ── Delete ───────────────────────────────────────────────────────────────

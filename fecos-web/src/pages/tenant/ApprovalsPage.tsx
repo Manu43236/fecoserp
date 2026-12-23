@@ -6,6 +6,7 @@ import { X, ExternalLink, AlertTriangle } from 'lucide-react'
 import type React from 'react'
 import { labApi, type LabSampleRecord, type LabApprovePayload } from '@/api/lab'
 import { useAuthStore } from '@/store/authStore'
+import { formatDateTime } from '@/utils/format'
 
 const PAGE_SIZE = 20
 
@@ -165,7 +166,17 @@ function ApprovalDrawer({ sample, onClose }: { sample: LabSampleRecord; onClose:
           </>)}
         </div>
 
-        {/* Approval footer */}
+        {/* Approval footer — hidden once a decision has been made (history view is read-only) */}
+        {r?.approvalStatus && r.approvalStatus !== 'PENDING_REVIEW' ? (
+          <div className="px-6 py-4 shrink-0" style={{ borderTop: '1px solid rgba(0,0,0,0.07)' }}>
+            <p className="text-xs text-gray-500">
+              {r.approvalStatus === 'APPROVED' ? 'Approved' : 'Rejected'}
+              {r.approvedByName ? ` by ${r.approvedByName}` : ''}
+              {r.approvedAt ? ` · ${formatDateTime(r.approvedAt)}` : ''}
+            </p>
+            {r.approvalNotes && <p className="text-xs text-gray-400 mt-1">{r.approvalNotes}</p>}
+          </div>
+        ) : (
         <div className="px-6 py-4 space-y-3 shrink-0" style={{ borderTop: '1px solid rgba(0,0,0,0.07)' }}>
           {sample.activeTreatmentPlanId && (
             <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-50 border border-blue-100">
@@ -197,6 +208,7 @@ function ApprovalDrawer({ sample, onClose }: { sample: LabSampleRecord; onClose:
             </button>
           </div>
         </div>
+        )}
       </div>
     </div>
   )
@@ -206,27 +218,98 @@ function ApprovalDrawer({ sample, onClose }: { sample: LabSampleRecord; onClose:
 export default function ApprovalsPage() {
   const [page, setPage]         = useState(0)
   const [selected, setSelected] = useState<LabSampleRecord | undefined>()
-  const { user } = useAuthStore()
+  const [tab, setTab]           = useState<'pending' | 'history'>('pending')
+  useAuthStore()
 
   const { data, isLoading } = useQuery({
     queryKey: ['pending-approvals', page],
     queryFn: () => labApi.pendingApprovals({ page, size: PAGE_SIZE }).then(r => r.data.data),
+    enabled: tab === 'pending',
+  })
+
+  // History = completed samples that have already been reviewed (approved/rejected).
+  const { data: historyData, isLoading: historyLoading } = useQuery({
+    queryKey: ['approvals-history'],
+    queryFn: () => labApi.list({ status: 'COMPLETED', size: 200 }).then(r => r.data.data),
+    enabled: tab === 'history',
   })
 
   const samples    = data?.content      ?? []
   const total      = data?.totalElements ?? 0
   const totalPages = data?.totalPages    ?? 0
 
+  const history = (historyData?.content ?? [])
+    .filter(s => s.result && s.result.approvalStatus && s.result.approvalStatus !== 'PENDING_REVIEW')
+
   return (
     <div className="flex flex-col h-full bg-white">
 
       {/* Header */}
-      <div className="px-6 py-5 shrink-0" style={{ borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
+      <div className="px-6 pt-5 shrink-0">
         <h1 className="text-xl font-bold text-gray-900">Approvals</h1>
         <p className="text-sm text-gray-500 mt-0.5">
-          {isLoading ? 'Loading…' : `${total} lab result${total !== 1 ? 's' : ''} pending review`}
+          {tab === 'pending'
+            ? (isLoading ? 'Loading…' : `${total} lab result${total !== 1 ? 's' : ''} pending review`)
+            : (historyLoading ? 'Loading…' : `${history.length} past approval${history.length !== 1 ? 's' : ''}`)}
         </p>
+        <div className="flex gap-6 mt-4" style={{ borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
+          {(['pending', 'history'] as const).map(t => (
+            <button key={t} onClick={() => setTab(t)}
+              className={`pb-2.5 -mb-px text-sm font-medium capitalize transition-colors ${
+                tab === t ? 'border-b-2' : 'text-gray-400 hover:text-gray-600 border-b-2 border-transparent'
+              }`}
+              style={tab === t ? { color: 'var(--color-primary)', borderColor: 'var(--color-primary)' } : {}}>
+              {t === 'history' ? 'History' : 'Pending'}
+            </button>
+          ))}
+        </div>
       </div>
+
+      {tab === 'history' ? (
+        <div className="flex-1 overflow-auto">
+          <div className="overflow-x-auto"><table className="w-full text-sm">
+            <thead>
+              <tr style={{ backgroundColor: 'var(--color-primary)' }}>
+                {['Sample #', 'Well / Lease', 'Client', 'Decision', 'Approved By', 'When'].map(h => (
+                  <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-white/80 uppercase tracking-wide">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {history.length === 0 ? (
+                <tr><td colSpan={6} className="px-4 py-20 text-center">
+                  <p className="text-gray-400 text-sm">{historyLoading ? 'Loading…' : 'No past approvals yet.'}</p>
+                </td></tr>
+              ) : history.map((s, i) => {
+                const r = s.result!
+                const approved = r.approvalStatus === 'APPROVED'
+                const decision = approved
+                  ? (r.requiresTreatmentChange ? 'Approved · Updated Treatment' : 'Approved · No Changes')
+                  : 'Rejected'
+                return (
+                  <tr key={s.id} onClick={() => setSelected(s)}
+                    className="cursor-pointer hover:bg-gray-50 transition-colors"
+                    style={i > 0 ? { borderTop: '1px solid rgba(0,0,0,0.05)' } : {}}>
+                    <td className="px-4 py-3 font-mono text-xs font-semibold text-gray-700">{s.sampleNumber}</td>
+                    <td className="px-4 py-3">
+                      <p className="font-medium text-gray-900">{s.wellName ?? '—'}</p>
+                      {s.leaseName && <p className="text-xs text-gray-400">{s.leaseName}</p>}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-gray-500">{s.clientName ?? '—'}</td>
+                    <td className="px-4 py-3">
+                      <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium ring-1 ${
+                        approved ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-red-50 text-red-700 ring-red-200'
+                      }`}>{decision}</span>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-gray-600">{r.approvedByName ?? '—'}</td>
+                    <td className="px-4 py-3 text-xs text-gray-500">{r.approvedAt ? formatDateTime(r.approvedAt) : '—'}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table></div>
+        </div>
+      ) : (<>
 
       {/* Info banner */}
       {total > 0 && (
@@ -303,6 +386,7 @@ export default function ApprovalsPage() {
           </div>
         </div>
       )}
+      </>)}
 
       {selected && (
         <ApprovalDrawer sample={selected} onClose={() => setSelected(undefined)} />

@@ -1,6 +1,7 @@
 package com.fecos.tanks;
 
 import com.fecos.common.RefNumberService;
+import com.fecos.programs.TreatmentPlanLineRepository;
 import com.fecos.users.UserRepository;
 import com.fecos.wells.WellRepository;
 import com.fecos.leases.LeaseRepository;
@@ -32,6 +33,7 @@ public class TankService {
     private final ClientRepository clientRepository;
     private final UserRepository userRepository;
     private final RefNumberService refNumberService;
+    private final TreatmentPlanLineRepository planLineRepository;
 
     public Page<TankResponse> list(TankStatus status, TankOwner owner, int page, int size) {
         UUID tenantId = currentTenantId();
@@ -334,8 +336,14 @@ public class TankService {
 
     private TankResponse toResponse(TankEntity t, boolean includeEvents) {
         String wellName = null, leaseName = null, clientName = null;
-        if (t.getWellId() != null) {
-            var wellOpt = wellRepository.findById(t.getWellId());
+        // Legacy tanks assigned/installed before wellId was stamped have a null wellId;
+        // fall back to the well from the tank's treatment plan line so the link still shows.
+        UUID wellId = t.getWellId();
+        if (wellId == null) {
+            wellId = planLineRepository.findWellIdsByTankId(t.getId()).stream().findFirst().orElse(null);
+        }
+        if (wellId != null) {
+            var wellOpt = wellRepository.findById(wellId);
             if (wellOpt.isPresent()) {
                 var well = wellOpt.get();
                 wellName = well.getWellName();
@@ -385,7 +393,7 @@ public class TankService {
         return new TankResponse(
                 t.getId(), t.getRefNumber(), t.getSerialNumber(), t.getCapacityGallons(),
                 t.getOwner(), t.getClientId(), ownerClientName, t.getThirdPartyName(),
-                t.getWellId(), wellName, leaseName, clientName,
+                wellId, wellName, leaseName, clientName,
                 t.getStatus(), t.getInstalledAt(), t.getRemovedAt(),
                 levelPct, levelGallons, lastRefilledAt, events, t.getCreatedAt());
     }

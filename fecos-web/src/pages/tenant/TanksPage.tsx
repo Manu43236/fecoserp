@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -324,6 +325,17 @@ function TankDrawer({ tank, onClose, onEdit, canDelete }: {
             <div>
               <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Owner</p>
               <p className="text-sm text-gray-800 mt-0.5">{t.owner === 'OWN' ? 'Own' : ownerLabel(t)}</p>
+            </div>
+            <div>
+              <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Well</p>
+              {t.wellName ? (
+                <Link to="/wells" className="text-sm mt-0.5 inline-block hover:underline" style={{ color: 'var(--color-primary)' }}>
+                  {t.wellName}
+                </Link>
+              ) : (
+                <p className="text-sm text-gray-800 mt-0.5">—</p>
+              )}
+              {t.leaseName && <p className="text-[11px] text-gray-400 mt-0.5">{t.leaseName}{t.clientName ? ` · ${t.clientName}` : ''}</p>}
             </div>
             {t.installedAt && (
               <div>

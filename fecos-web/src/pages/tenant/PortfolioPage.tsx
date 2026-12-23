@@ -130,6 +130,13 @@ function ProgramsTab({ plans }: { plans: PlanRecord[] }) {
   )
 }
 
+const LAB_STATUS: Record<string, { cls: string; label: string }> = {
+  COLLECTED:   { cls: 'text-violet-700 bg-violet-50',   label: 'In Transit'  },
+  RECEIVED:    { cls: 'text-blue-700 bg-blue-50',       label: 'Received'    },
+  IN_PROGRESS: { cls: 'text-amber-700 bg-amber-50',     label: 'In Progress' },
+  COMPLETED:   { cls: 'text-emerald-700 bg-emerald-50', label: 'Completed'   },
+}
+
 function LabTab({ wellIds }: { wellIds: string[] }) {
   const { data, isLoading } = useQuery({
     queryKey: ['portfolio-lab', ...wellIds],
@@ -159,6 +166,7 @@ function LabTab({ wellIds }: { wellIds: string[] }) {
       {samples.map(s => {
         const isCritical = s.result?.hasCriticalValues
         const isApproved = s.result?.approvalStatus === 'APPROVED'
+        const st = LAB_STATUS[s.status] ?? LAB_STATUS.RECEIVED
         return (
           <div key={s.id} className="py-3">
             <div className="flex items-start justify-between gap-2">
@@ -172,10 +180,10 @@ function LabTab({ wellIds }: { wellIds: string[] }) {
                     <AlertTriangle size={10} /> Critical
                   </span>
                 )}
-                {isApproved
-                  ? <span className="text-xs font-medium text-green-700 bg-green-50 px-1.5 py-0.5 rounded">Approved</span>
-                  : <span className="text-xs font-medium text-yellow-700 bg-yellow-50 px-1.5 py-0.5 rounded">Pending</span>
-                }
+                <span className={`text-xs font-medium px-1.5 py-0.5 rounded ${st.cls}`}>{st.label}</span>
+                {isApproved && (
+                  <span className="text-xs font-medium text-green-700 bg-green-50 px-1.5 py-0.5 rounded">Approved</span>
+                )}
               </div>
             </div>
             <p className="text-xs text-gray-400 mt-1">{fmtDate(s.receivedAt)}</p>

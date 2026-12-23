@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { X, Plus, FlaskConical, ChevronRight, CheckCircle2, XCircle, TestTube, Package, Warehouse } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { formatDateTime } from '@/utils/format'
 import { rawQcApi } from '@/api/rawQc'
 import type { RawMaterialBatch, RawMaterialBatchPayload, RawMaterialResultPayload, RawMaterialStatus } from '@/api/rawQc'
 import { finishedQcApi } from '@/api/finishedQc'
@@ -288,7 +289,7 @@ function RawBatchDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                     {field('Specific Gravity', batch.specificGravity)}
                     {batch.notes && <div className="col-span-2">{field('Notes', batch.notes)}</div>}
                     {field('Tested By', batch.testedByName)}
-                    {field('Tested At', batch.testedAt ? new Date(batch.testedAt).toLocaleString() : null)}
+                    {field('Tested At', batch.testedAt ? formatDateTime(batch.testedAt) : null)}
                   </div>
                 )}
               </div>
@@ -676,7 +677,7 @@ function FinishedBatchDrawer({ id, onClose }: { id: string; onClose: () => void 
                   {field('Specific Gravity', batch.specificGravity)}
                   {batch.notes && <div className="col-span-2">{field('Notes', batch.notes)}</div>}
                   {field('Tested By', batch.testedByName)}
-                  {field('Tested At', batch.testedAt ? new Date(batch.testedAt).toLocaleString() : null)}
+                  {field('Tested At', batch.testedAt ? formatDateTime(batch.testedAt) : null)}
                 </div>
               </div>
             )}
@@ -694,7 +695,7 @@ function FinishedBatchDrawer({ id, onClose }: { id: string; onClose: () => void 
                 <Warehouse size={18} className="text-blue-600 shrink-0" />
                 <div>
                   <p className="text-sm font-medium text-blue-800">Moved to {batch.warehouseName ?? 'warehouse'}</p>
-                  {batch.movedAt && <p className="text-xs text-blue-600 mt-0.5">{new Date(batch.movedAt).toLocaleString()}</p>}
+                  {batch.movedAt && <p className="text-xs text-blue-600 mt-0.5">{formatDateTime(batch.movedAt)}</p>}
                 </div>
               </div>
             )}

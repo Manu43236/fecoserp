@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { X, Plus, FlaskConical, ChevronRight, CheckCircle2, XCircle, Clock, TestTube } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { formatDateTime } from '@/utils/format'
 import { rawQcApi } from '@/api/rawQc'
 import type { RawMaterialBatch, RawMaterialBatchPayload, RawMaterialResultPayload, RawMaterialStatus } from '@/api/rawQc'
 import { SearchableDropdown } from '@/components/ui/SearchableDropdown'
@@ -344,7 +345,7 @@ function BatchDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                       </div>
                     )}
                     {field('Tested By', batch.testedByName)}
-                    {field('Tested At', batch.testedAt ? new Date(batch.testedAt).toLocaleString() : null)}
+                    {field('Tested At', batch.testedAt ? formatDateTime(batch.testedAt) : null)}
                   </div>
                 )}
               </div>

@@ -13,4 +13,5 @@ public class TenantConfigResponse {
     private String darkColor;
     private String accentColor;
     private String plan;
+    private String timezone;
 }
