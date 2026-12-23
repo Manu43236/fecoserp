@@ -17,7 +17,7 @@ const MODULES = [
   { label: 'QC',         desc: 'Quality control checks',  icon: ShieldCheck,  path: '/qc'            },
   { label: 'Approvals',  desc: 'Lab result sign-offs',    icon: CheckCircle2, path: '/rep/approvals' },
   { label: 'Portfolio',  desc: 'Client portfolio view',   icon: Briefcase,    path: '/rep/portfolio' },
-  { label: 'Pump Shop',  desc: 'Pump management',         icon: Wrench,       path: '/pump-shop'     },
+  { label: 'Pumps',      desc: 'Pump management',         icon: Wrench,       path: '/pump-shop'     },
   { label: 'Inventory',  desc: 'Products & stock',        icon: Package,      path: '/inventory'     },
   { label: 'Vehicles',   desc: 'Fleet management',        icon: Car,          path: '/vehicles'      },
   { label: 'Users',      desc: 'Team & access control',   icon: Users,        path: '/users'         },

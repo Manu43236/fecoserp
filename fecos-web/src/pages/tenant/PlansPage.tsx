@@ -1427,8 +1427,8 @@ function PlanDrawer({
             </p>
             {inShopPumps.length === 0 ? (
               <div className="text-center py-10">
-                <p className="text-sm text-gray-400 font-medium">No pumps available in shop</p>
-                <p className="text-xs text-gray-400 mt-1">Register a pump in Pump Shop first</p>
+                <p className="text-sm text-gray-400 font-medium">No pumps available</p>
+                <p className="text-xs text-gray-400 mt-1">Register a pump in Pumps first</p>
               </div>
             ) : inShopPumps.map(pump => (
               <button

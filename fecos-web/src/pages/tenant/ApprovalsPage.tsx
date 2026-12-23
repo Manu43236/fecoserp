@@ -122,6 +122,20 @@ function ApprovalDrawer({ sample, onClose }: { sample: LabSampleRecord; onClose:
             </div>
           )}
 
+          {/* Lab recommendation — the key input the approver decides on */}
+          {r && (r.recSeverity || r.recTreatmentType || r.recProductName || r.recRate != null || r.recNotes) && (
+            <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 mb-4">
+              <p className="text-xs font-bold text-amber-800 uppercase tracking-wide mb-2">Lab Recommendation</p>
+              <div className="space-y-1.5">
+                {r.recSeverity     && row('Severity', r.recSeverity)}
+                {r.recTreatmentType && row('Treatment', r.recTreatmentType)}
+                {r.recProductName  && row('Product', r.recProductName)}
+                {r.recRate != null && row('Rate', fmt(r.recRate, ' gal/day'))}
+              </div>
+              {r.recNotes && <p className="text-sm text-amber-900 leading-relaxed mt-2">{r.recNotes}</p>}
+            </div>
+          )}
+
           {/* Sample info */}
           {section('Sample Info')}
           {row('Client', sample.clientName ?? '—')}
@@ -137,9 +151,14 @@ function ApprovalDrawer({ sample, onClose }: { sample: LabSampleRecord; onClose:
               {section('Water Analysis')}
               {row('Calcium', fmt(r.calcium, ' mg/L'))}
               {row('Magnesium', fmt(r.magnesium, ' mg/L'))}
+              {row('Sodium', fmt(r.sodium, ' mg/L'))}
+              {row('Chlorides', fmt(r.chlorides, ' mg/L'))}
+              {row('Sulfates', fmt(r.sulfates, ' mg/L'))}
+              {row('Bicarbonates', fmt(r.bicarbonates, ' mg/L'))}
               {row('Iron (Fe)', fmt(r.iron, ' mg/L'), r.iron != null && r.iron > 50)}
               {row('pH', fmt(r.ph), r.ph != null && (r.ph < 5.5 || r.ph > 9.0))}
               {row('TDS', fmt(r.tds, ' mg/L'))}
+              {row('Specific Gravity', fmt(r.specificGravity))}
               {row('Dissolved O₂', fmt(r.dissolvedOxygen, ' mg/L'), r.dissolvedOxygen != null && r.dissolvedOxygen > 0.5)}
               {row('Scaling Index (LSI)', fmt(r.scalingIndex), r.scalingIndex != null && r.scalingIndex > 2.0)}
               {row('Corrosion Potential', r.corrosionPotential != null ? `${r.corrosionPotential}/10` : <span className="text-gray-300">—</span>)}
@@ -230,7 +249,7 @@ export default function ApprovalsPage() {
   // History = completed samples that have already been reviewed (approved/rejected).
   const { data: historyData, isLoading: historyLoading } = useQuery({
     queryKey: ['approvals-history'],
-    queryFn: () => labApi.list({ status: 'COMPLETED', size: 200 }).then(r => r.data.data),
+    queryFn: () => labApi.reviewedApprovals({ size: 200 }).then(r => r.data.data),
     enabled: tab === 'history',
   })
 

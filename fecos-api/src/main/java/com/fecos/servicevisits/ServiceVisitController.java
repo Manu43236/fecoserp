@@ -32,7 +32,7 @@ public class ServiceVisitController {
     }
 
     @GetMapping("/due-wells")
-    @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','ACCOUNT_REP')")
     public ResponseEntity<ApiResponse<List<DueWellResponse>>> dueWells(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return ResponseEntity.ok(ApiResponse.ok(service.getDueWells(date)));
@@ -45,13 +45,13 @@ public class ServiceVisitController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','SERVICE_TECH')")
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','ACCOUNT_REP','SERVICE_TECH')")
     public ResponseEntity<ApiResponse<ServiceVisitResponse>> create(@RequestBody ServiceVisitRequest req) {
         return ResponseEntity.ok(ApiResponse.ok(service.create(req)));
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','ACCOUNT_REP')")
     public ResponseEntity<ApiResponse<ServiceVisitResponse>> update(
             @PathVariable UUID id, @RequestBody ServiceVisitUpdateRequest req) {
         return ResponseEntity.ok(ApiResponse.ok(service.update(id, req)));
@@ -73,14 +73,14 @@ public class ServiceVisitController {
     }
 
     @PostMapping("/{id}/stops")
-    @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','ACCOUNT_REP')")
     public ResponseEntity<ApiResponse<ServiceVisitResponse>> addStop(
             @PathVariable UUID id, @RequestBody ServiceVisitStopRequest req) {
         return ResponseEntity.ok(ApiResponse.ok(service.addStop(id, req)));
     }
 
     @PutMapping("/{id}/stops/{stopId}")
-    @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','ACCOUNT_REP')")
     public ResponseEntity<ApiResponse<ServiceVisitResponse>> updateStop(
             @PathVariable UUID id, @PathVariable UUID stopId,
             @RequestBody ServiceVisitStopUpdateRequest req) {
@@ -88,7 +88,7 @@ public class ServiceVisitController {
     }
 
     @DeleteMapping("/{id}/stops/{stopId}")
-    @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','ACCOUNT_REP')")
     public ResponseEntity<ApiResponse<ServiceVisitResponse>> removeStop(
             @PathVariable UUID id, @PathVariable UUID stopId) {
         return ResponseEntity.ok(ApiResponse.ok(service.removeStop(id, stopId)));

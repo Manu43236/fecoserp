@@ -152,6 +152,7 @@ export const labApi = {
   updateResults:(id: string, data: LabResultPayload) => api.put<ApiResponse<LabSampleRecord>>(`/api/v1/lab/samples/${id}/results`, data),
   approve:          (id: string, data: LabApprovePayload) => api.post<ApiResponse<LabSampleRecord>>(`/api/v1/lab/samples/${id}/approve`, data),
   pendingApprovals: (params?: object) => api.get<ApiResponse<PageResponse<LabSampleRecord>>>('/api/v1/lab/pending-approvals', { params }),
+  reviewedApprovals:(params?: object) => api.get<ApiResponse<PageResponse<LabSampleRecord>>>('/api/v1/lab/reviewed-approvals', { params }),
   alerts:       (params?: object) => api.get<ApiResponse<PageResponse<LabSampleRecord>>>('/api/v1/lab/alerts', { params }),
   getPdf: (id: string) => api.get(`/api/v1/lab/samples/${id}/pdf`, { responseType: 'blob' }),
 }

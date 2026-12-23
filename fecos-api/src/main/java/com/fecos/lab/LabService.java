@@ -197,6 +197,14 @@ public class LabService {
                 .map(r -> toResponse(findForTenant(r.getSampleId()), true));
     }
 
+    public Page<LabSampleResponse> getReviewedApprovals(int page, int size) {
+        UUID tenantId = currentTenantId();
+        return resultRepository
+                .findAllByTenantIdAndApprovalStatusNotAndIsDeletedFalseOrderByApprovedAtDesc(
+                        tenantId, ApprovalStatus.PENDING_REVIEW, PageRequest.of(page, size))
+                .map(r -> toResponse(findForTenant(r.getSampleId()), true));
+    }
+
     public Page<LabSampleResponse> getAlerts(int page, int size) {
         UUID tenantId = currentTenantId();
         return resultRepository

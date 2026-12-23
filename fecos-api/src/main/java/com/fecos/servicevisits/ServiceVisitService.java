@@ -65,9 +65,11 @@ public class ServiceVisitService {
         v.setTenantId(tenantId);
         v.setName(req.name());
         v.setVisitDate(req.visitDate());
-        // ponytail: ADMIN/MANAGER may assign to any tech; anyone else (self-scheduling
-        // SERVICE_TECH) is forced onto their own id — multi-role safe, no spoofing another tech.
-        boolean canAssignOthers = currentUserHasRole("ADMIN") || currentUserHasRole("MANAGER");
+        // ponytail: office roles (ADMIN/MANAGER/ACCOUNT_REP) schedule work and may assign
+        // any tech; anyone else (self-scheduling SERVICE_TECH) is forced onto their own id —
+        // multi-role safe, no spoofing another tech.
+        boolean canAssignOthers = currentUserHasRole("ADMIN") || currentUserHasRole("MANAGER")
+                || currentUserHasRole("ACCOUNT_REP");
         v.setTechId(canAssignOthers && req.techId() != null ? req.techId() : userId);
         v.setNotes(req.notes());
         v.setStatus(ServiceVisitStatus.SCHEDULED);

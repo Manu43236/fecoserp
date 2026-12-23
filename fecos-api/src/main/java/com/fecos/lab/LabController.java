@@ -84,6 +84,15 @@ public class LabController {
                 labService.getPendingApprovals(page, size)));
     }
 
+    @GetMapping("/reviewed-approvals")
+    @PreAuthorize("hasAnyRole('ADMIN','ACCOUNT_REP')")
+    public ResponseEntity<ApiResponse<Page<LabSampleResponse>>> reviewedApprovals(
+            @RequestParam(defaultValue = "0")   int page,
+            @RequestParam(defaultValue = "200") int size) {
+        return ResponseEntity.ok(ApiResponse.ok("Reviewed approvals retrieved",
+                labService.getReviewedApprovals(page, size)));
+    }
+
     @PostMapping("/samples/{id}/approve")
     @PreAuthorize("hasAnyRole('ADMIN','ACCOUNT_REP')")
     public ResponseEntity<ApiResponse<LabSampleResponse>> approve(

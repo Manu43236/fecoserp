@@ -22,6 +22,10 @@ public interface LabResultRepository extends JpaRepository<LabResultEntity, UUID
     Page<LabResultEntity> findAllByTenantIdAndApprovalStatusAndIsDeletedFalseOrderByCreatedAtDesc(
             UUID tenantId, ApprovalStatus approvalStatus, Pageable pageable);
 
+    // Reviewed = approved or rejected (anything no longer PENDING_REVIEW) — Approvals History tab.
+    Page<LabResultEntity> findAllByTenantIdAndApprovalStatusNotAndIsDeletedFalseOrderByApprovedAtDesc(
+            UUID tenantId, ApprovalStatus approvalStatus, Pageable pageable);
+
     long countByTenantIdAndApprovalStatusAndIsDeletedFalse(UUID tenantId, ApprovalStatus approvalStatus);
 
     long countByTenantIdAndHasCriticalValuesTrueAndIsDeletedFalse(UUID tenantId);
