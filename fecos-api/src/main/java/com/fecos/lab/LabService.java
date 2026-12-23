@@ -246,6 +246,22 @@ public class LabService {
         r.setFailureRecommendation(req.getFailureRecommendation());
         r.setOilContent(req.getOilContent());
         r.setLabTechNotes(req.getLabTechNotes());
+
+        // Structured recommendation (P1-5) — validate the two fixed vocabularies at the boundary
+        r.setRecSeverity(normalizeEnum(req.getRecSeverity(), "LOW", "MEDIUM", "HIGH", "CRITICAL"));
+        r.setRecTreatmentType(normalizeEnum(req.getRecTreatmentType(), "CONTINUOUS", "BATCH"));
+        r.setRecProductId(req.getRecProductId());
+        r.setRecProductName(req.getRecProductName());
+        r.setRecRate(req.getRecRate());
+        r.setRecNotes(req.getRecNotes());
+    }
+
+    /** Upper-cases and whitelists a dropdown value; blank/unknown → null (field stays optional). */
+    private static String normalizeEnum(String raw, String... allowed) {
+        if (raw == null || raw.isBlank()) return null;
+        String v = raw.trim().toUpperCase();
+        for (String a : allowed) if (a.equals(v)) return v;
+        throw new IllegalArgumentException("Invalid value '" + raw + "' — allowed: " + String.join(", ", allowed));
     }
 
     private LabSampleResponse toResponse(LabSampleEntity s, boolean includeResult) {

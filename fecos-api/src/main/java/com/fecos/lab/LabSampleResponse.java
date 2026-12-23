@@ -91,7 +91,15 @@ public record LabSampleResponse(
             String approvedByName,
             Instant approvedAt,
             String approvalNotes,
-            boolean requiresTreatmentChange
+            boolean requiresTreatmentChange,
+
+            // Structured recommendation (P1-5)
+            String recSeverity,
+            String recTreatmentType,
+            UUID recProductId,
+            String recProductName,
+            java.math.BigDecimal recRate,
+            String recNotes
     ) {
         public static LabResultResponse from(LabResultEntity e, String labTechName, String approvedByName) {
             return new LabResultResponse(
@@ -108,7 +116,9 @@ public record LabSampleResponse(
                     e.getOilContent(),
                     e.getLabTechNotes(), e.isHasCriticalValues(), e.getAlertSentAt(),
                     e.getApprovalStatus(), e.getApprovedById(), approvedByName,
-                    e.getApprovedAt(), e.getApprovalNotes(), e.isRequiresTreatmentChange()
+                    e.getApprovedAt(), e.getApprovalNotes(), e.isRequiresTreatmentChange(),
+                    e.getRecSeverity(), e.getRecTreatmentType(), e.getRecProductId(),
+                    e.getRecProductName(), e.getRecRate(), e.getRecNotes()
             );
         }
     }

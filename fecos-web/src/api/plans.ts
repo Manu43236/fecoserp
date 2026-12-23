@@ -52,6 +52,16 @@ export interface PlanRecord {
   lines: PlanLineRecord[]
   lineCount: number
   createdAt: string
+  labRecommendation: LabRecommendation | null
+}
+
+export interface LabRecommendation {
+  severity: string | null
+  treatmentType: string | null
+  productName: string | null
+  rate: number | null
+  notes: string | null
+  approvedAt: string | null
 }
 
 export interface PlanPayload {
@@ -79,9 +89,17 @@ export interface PlanLinePayload {
   thirdPartySerial?: string | null
 }
 
+export interface PlanHistoryEvent {
+  event: 'CREATED' | 'STARTED' | 'PAUSED' | 'RESUMED' | 'SUPERSEDED' | 'RATE_CHANGE'
+  label: string
+  occurredAt: string
+  detail: string | null
+}
+
 export const plansApi = {
   list:       (params?: object) => api.get<ApiResponse<PageResponse<PlanRecord>>>('/api/v1/plans', { params }),
   get:        (id: string) => api.get<ApiResponse<PlanRecord>>(`/api/v1/plans/${id}`),
+  history:    (id: string) => api.get<ApiResponse<PlanHistoryEvent[]>>(`/api/v1/plans/${id}/history`),
   create:     (data: PlanPayload) => api.post<ApiResponse<PlanRecord>>('/api/v1/plans', data),
   update:     (id: string, data: PlanPayload) => api.put<ApiResponse<PlanRecord>>(`/api/v1/plans/${id}`, data),
   delete:     (id: string) => api.delete<ApiResponse<void>>(`/api/v1/plans/${id}`),

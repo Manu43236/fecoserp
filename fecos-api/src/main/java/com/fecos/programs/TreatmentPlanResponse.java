@@ -24,8 +24,18 @@ public record TreatmentPlanResponse(
         Instant resumedAt,
         List<TreatmentPlanLineResponse> lines,
         long lineCount,
-        Instant createdAt
+        Instant createdAt,
+        LabRecommendation labRecommendation   // latest APPROVED lab rec for this well; null if none
 ) {
+    public record LabRecommendation(
+            String severity,
+            String treatmentType,
+            String productName,
+            java.math.BigDecimal rate,
+            String notes,
+            Instant approvedAt
+    ) {}
+
     public static TreatmentPlanResponse from(
             TreatmentPlanEntity p,
             String wellName,
@@ -34,6 +44,18 @@ public record TreatmentPlanResponse(
             String accountRepName,
             List<TreatmentPlanLineResponse> lines,
             long lineCount) {
+        return from(p, wellName, leaseName, clientName, accountRepName, lines, lineCount, null);
+    }
+
+    public static TreatmentPlanResponse from(
+            TreatmentPlanEntity p,
+            String wellName,
+            String leaseName,
+            String clientName,
+            String accountRepName,
+            List<TreatmentPlanLineResponse> lines,
+            long lineCount,
+            LabRecommendation labRecommendation) {
         return new TreatmentPlanResponse(
                 p.getId(),
                 p.getRefNumber(),
@@ -53,7 +75,8 @@ public record TreatmentPlanResponse(
                 p.getResumedAt(),
                 lines,
                 lineCount,
-                p.getCreatedAt()
+                p.getCreatedAt(),
+                labRecommendation
         );
     }
 }

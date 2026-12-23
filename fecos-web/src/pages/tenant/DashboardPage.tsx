@@ -17,6 +17,7 @@ const ZERO_STATS: DashboardStats = {
   myClients: 0, myActiveClients: 0, myWells: 0,
   myTankCritical: 0, myTankWarning: 0, myTankHealthy: 0,
   myLabPending: 0, mySoarFlags: 0,
+  totalLeases: 0,
 }
 
 function Sk({ className }: { className?: string }) {

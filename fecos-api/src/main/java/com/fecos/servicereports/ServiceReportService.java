@@ -4,12 +4,16 @@ import com.fecos.clients.ClientRepository;
 import com.fecos.lab.LabService;
 import com.fecos.lab.SampleType;
 import com.fecos.leases.LeaseRepository;
+import com.fecos.programs.RateChangeHistoryEntity;
+import com.fecos.programs.RateChangeHistoryRepository;
+import com.fecos.programs.TreatmentPlanLineEntity;
 import com.fecos.programs.TreatmentPlanLineRepository;
 import com.fecos.servicevisits.ServiceVisitRepository;
 import com.fecos.servicevisits.ServiceVisitStatus;
 import com.fecos.servicevisits.ServiceVisitStopRepository;
 import com.fecos.servicevisits.ServiceVisitStopStatus;
 import com.fecos.tanks.TankRepository;
+import com.fecos.tanks.TankService;
 import com.fecos.common.RefNumberService;
 import com.fecos.users.UserRepository;
 import com.fecos.wells.WellEntity;
@@ -21,6 +25,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -41,6 +46,8 @@ public class ServiceReportService {
     private final ClientRepository clientRepo;
     private final TreatmentPlanLineRepository planLineRepo;
     private final TankRepository tankRepo;
+    private final TankService tankService;
+    private final RateChangeHistoryRepository rateChangeRepo;
     private final LabService labService;
     private final RefNumberService refNumberService;
 
@@ -298,6 +305,9 @@ public class ServiceReportService {
         treatLineRepo.findAllByServiceReportIdAndIsDeletedFalseOrderBySortOrderAsc(report.getId())
                 .forEach(l -> { l.setDeleted(true); treatLineRepo.save(l); });
 
+        final UUID reportId = report.getId();
+        final UUID wellId   = stop.getWellId();
+
         if (req.lines() != null) {
             for (TreatmentReportRequest.TreatmentLineRequest lr : req.lines()) {
                 ServiceReportTreatmentLineEntity line = new ServiceReportTreatmentLineEntity();
@@ -323,15 +333,29 @@ public class ServiceReportService {
                 line.setCreatedBy(userId);
                 treatLineRepo.save(line);
 
-                // update rec rate in treatment plan line if changed
-                if ("CI".equalsIgnoreCase(lr.method()) && lr.rateSetTo() != null && lr.planLineId() != null) {
+                // Update the plan's current rate if the tech changed it. Mobile sends method
+                // "CONTINUOUS" (the plan enum); older/web payloads may send "CI" — accept both.
+                boolean isContinuous = "CONTINUOUS".equalsIgnoreCase(lr.method())
+                        || "CI".equalsIgnoreCase(lr.method());
+                if (isContinuous && lr.rateSetTo() != null && lr.planLineId() != null) {
                     planLineRepo.findById(lr.planLineId()).ifPresent(pl -> {
+                        // Real change only → replay of the same report and same-rate submits are no-ops.
                         if (pl.getRecRate().compareTo(lr.rateSetTo()) != 0) {
-                            pl.setRecRatePrevious(pl.getRecRate());
+                            BigDecimal oldRate = pl.getRecRate();
+                            pl.setRecRatePrevious(oldRate);
                             pl.setRecRate(lr.rateSetTo());
                             pl.setRecRateUpdatedBy(userId);
                             pl.setRecRateUpdatedAt(Instant.now());
                             planLineRepo.save(pl);
+
+                            recordRateChange(tenantId, userId, visitId, stopId, reportId, wellId,
+                                    pl, oldRate, lr.rateSetTo(), lr.deviationReason(), lr.productName());
+
+                            // Re-baseline the tank so days-left recalculates at the new rate going
+                            // forward; past consumption at the old rate is preserved in the snapshot.
+                            if (lr.tankId() != null) {
+                                tankService.logRateChangeWithLevel(lr.tankId(), lr.rateSetTo());
+                            }
                         }
                     });
                 }
@@ -381,6 +405,28 @@ public class ServiceReportService {
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    private void recordRateChange(UUID tenantId, UUID userId, UUID visitId, UUID stopId,
+                                  UUID reportId, UUID wellId, TreatmentPlanLineEntity pl,
+                                  BigDecimal oldRate, BigDecimal newRate, String reason, String productName) {
+        RateChangeHistoryEntity h = new RateChangeHistoryEntity();
+        h.setTenantId(tenantId);
+        h.setProgramId(pl.getProgramId());
+        h.setPlanLineId(pl.getId());
+        h.setWellId(wellId);
+        h.setServiceVisitId(visitId);
+        h.setServiceVisitStopId(stopId);
+        h.setServiceReportId(reportId);
+        h.setProductName(productName);
+        h.setOldRate(oldRate);
+        h.setNewRate(newRate);
+        h.setReason(reason);
+        h.setChangedById(userId);
+        h.setChangedByName(userRepo.findById(userId).map(u -> u.getFullName()).orElse(null));
+        h.setVisitRef(visitRepo.findById(visitId).map(v -> v.getRefNumber()).orElse(null));
+        h.setChangedAt(Instant.now());
+        rateChangeRepo.save(h);
+    }
 
     private MyVisitResponse toMyVisitResponse(com.fecos.servicevisits.ServiceVisitEntity v) {
         List<MyVisitStopResponse> stops =

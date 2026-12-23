@@ -15,6 +15,7 @@ import com.fecos.tanks.TankEntity;
 import com.fecos.tanks.TankRepository;
 import com.fecos.tanks.TankService;
 import com.fecos.tanks.TankStatus;
+import com.fecos.tenant.TenantRepository;
 import com.fecos.users.Role;
 import com.fecos.users.UserRepository;
 import com.fecos.wells.WellRepository;
@@ -26,6 +27,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
@@ -45,6 +47,9 @@ public class DashboardService {
     private final ServiceReportRepository serviceReportRepository;
     private final LeaseRepository      leaseRepository;
     private final UserRepository       userRepository;
+    private final TenantRepository     tenantRepository;
+
+    private static final ZoneId DEFAULT_ZONE = ZoneId.of("America/Chicago");
 
     public DashboardResponse get() {
         UUID userId = currentUserId();
@@ -52,20 +57,43 @@ public class DashboardService {
                 .orElseThrow(() -> new EntityNotFoundException("Current user not found"));
         UUID tenantId = caller.getTenantId();
         Role role     = caller.getPrimaryRole();
-        LocalDate today = LocalDate.now();
+
+        ZoneId zone = tenantZone(tenantId);
+        LocalDate today = LocalDate.now(zone);                 // tenant-local day for DATE-column counts
+        LocalDateTime dayStart = dayStartInServerZone(today, zone);  // same instant, JVM-zone LocalDateTime
 
         return switch (role) {
-            case ADMIN       -> buildAdmin(tenantId, today);
-            case MANAGER     -> buildManager(tenantId, today);
-            case LAB_TECH    -> buildLabTech(tenantId, today);
+            case ADMIN       -> buildAdmin(tenantId, today, dayStart);
+            case MANAGER     -> buildManager(tenantId, today, dayStart);
+            case LAB_TECH    -> buildLabTech(tenantId, dayStart);
             case ACCOUNT_REP -> buildAccountRep(tenantId, userId, today);
             default          -> empty();
         };
     }
 
+    private ZoneId tenantZone(UUID tenantId) {
+        try {
+            return tenantRepository.findById(tenantId)
+                    .map(t -> t.getTimezone())
+                    .filter(tz -> tz != null && !tz.isBlank())
+                    .map(ZoneId::of)
+                    .orElse(DEFAULT_ZONE);
+        } catch (Exception e) {
+            return DEFAULT_ZONE;  // bad/unknown zone id → safe default, never 500 the dashboard
+        }
+    }
+
+    // Lab timestamps are LocalDateTime written in the JVM default zone. Express the tenant-local
+    // midnight as the same instant in that zone so "today" comparisons line up.
+    private static LocalDateTime dayStartInServerZone(LocalDate tenantToday, ZoneId tenantZone) {
+        return tenantToday.atStartOfDay(tenantZone)
+                .withZoneSameInstant(ZoneId.systemDefault())
+                .toLocalDateTime();
+    }
+
     // ── ADMIN ─────────────────────────────────────────────────────────────────
 
-    private DashboardResponse buildAdmin(UUID tenantId, LocalDate today) {
+    private DashboardResponse buildAdmin(UUID tenantId, LocalDate today, LocalDateTime dayStart) {
         TankCounts tc = tankCounts(tenantId, null);
 
         return new DashboardResponse(
@@ -79,19 +107,20 @@ public class DashboardService {
                 activeRoutes(tenantId, today),
                 routeRepository.countByTenantIdAndStatusAndRouteDateAndIsDeletedFalse(tenantId, RouteStatus.COMPLETED, today),
                 labPending(tenantId),
-                labSampleRepository.countCompletedSince(tenantId, today.atStartOfDay()),
+                labResultRepository.countByTenantIdAndCompletedAtGreaterThanEqualAndIsDeletedFalse(tenantId, dayStart),
                 labResultRepository.countByTenantIdAndApprovalStatusAndIsDeletedFalse(tenantId, ApprovalStatus.PENDING_REVIEW),
                 labResultRepository.countByTenantIdAndHasCriticalValuesTrueAndIsDeletedFalse(tenantId),
                 tc.critical(), tc.warning(), tc.healthy(),
                 serviceReportRepository.countByTenantIdAndSoarTrueAndSoarAckByIsNullAndIsDeletedFalse(tenantId),
                 0, 0, 0, 0,   // lab-tech only
-                0, 0, 0, 0, 0, 0, 0, 0  // account-rep only
+                0, 0, 0, 0, 0, 0, 0, 0,  // account-rep only
+                leaseRepository.countByTenantIdAndIsDeletedFalse(tenantId)
         );
     }
 
     // ── MANAGER ───────────────────────────────────────────────────────────────
 
-    private DashboardResponse buildManager(UUID tenantId, LocalDate today) {
+    private DashboardResponse buildManager(UUID tenantId, LocalDate today, LocalDateTime dayStart) {
         TankCounts tc = tankCounts(tenantId, null);
 
         return new DashboardResponse(
@@ -105,35 +134,36 @@ public class DashboardService {
                 activeRoutes(tenantId, today),
                 routeRepository.countByTenantIdAndStatusAndRouteDateAndIsDeletedFalse(tenantId, RouteStatus.COMPLETED, today),
                 labPending(tenantId),
-                labSampleRepository.countCompletedSince(tenantId, today.atStartOfDay()),
+                labResultRepository.countByTenantIdAndCompletedAtGreaterThanEqualAndIsDeletedFalse(tenantId, dayStart),
                 labResultRepository.countByTenantIdAndApprovalStatusAndIsDeletedFalse(tenantId, ApprovalStatus.PENDING_REVIEW),
                 labResultRepository.countByTenantIdAndHasCriticalValuesTrueAndIsDeletedFalse(tenantId),
                 tc.critical(), tc.warning(), tc.healthy(),
                 serviceReportRepository.countByTenantIdAndSoarTrueAndSoarAckByIsNullAndIsDeletedFalse(tenantId),
                 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, 0, 0
+                0, 0, 0, 0, 0, 0, 0, 0,
+                leaseRepository.countByTenantIdAndIsDeletedFalse(tenantId)
         );
     }
 
     // ── LAB_TECH ──────────────────────────────────────────────────────────────
 
-    private DashboardResponse buildLabTech(UUID tenantId, LocalDate today) {
-        LocalDateTime todayStart = today.atStartOfDay();
-        LocalDateTime cutoff    = todayStart; // overdue = received before today and still open
-
+    private DashboardResponse buildLabTech(UUID tenantId, LocalDateTime dayStart) {
+        long completedToday = labResultRepository
+                .countByTenantIdAndCompletedAtGreaterThanEqualAndIsDeletedFalse(tenantId, dayStart);
         return new DashboardResponse(
                 0, 0, 0, 0, 0, 0, 0, 0, 0,
                 labPending(tenantId),
-                labSampleRepository.countCompletedSince(tenantId, todayStart),
+                completedToday,
                 labResultRepository.countByTenantIdAndApprovalStatusAndIsDeletedFalse(tenantId, ApprovalStatus.PENDING_REVIEW),
                 labResultRepository.countByTenantIdAndHasCriticalValuesTrueAndIsDeletedFalse(tenantId),
                 0, 0, 0, // tank counts (not shown for lab tech)
                 serviceReportRepository.countByTenantIdAndSoarTrueAndSoarAckByIsNullAndIsDeletedFalse(tenantId),
                 labSampleRepository.countByTenantIdAndStatusAndIsDeletedFalse(tenantId, LabSampleStatus.RECEIVED),
                 labSampleRepository.countByTenantIdAndStatusAndIsDeletedFalse(tenantId, LabSampleStatus.IN_PROGRESS),
-                labSampleRepository.countCompletedSince(tenantId, todayStart),
-                labSampleRepository.countOverdue(tenantId, cutoff),
-                0, 0, 0, 0, 0, 0, 0, 0
+                completedToday,
+                labSampleRepository.countOverdue(tenantId, dayStart), // overdue = received before today, still open
+                0, 0, 0, 0, 0, 0, 0, 0,
+                0
         );
     }
 
@@ -194,7 +224,8 @@ public class DashboardService {
                 wellIds.isEmpty() ? 0 : wellRepository.countByTenantIdAndLeaseIdInAndIsDeletedFalse(tenantId, leaseIds),
                 tc.critical(), tc.warning(), tc.healthy(),
                 myLabPending,
-                serviceReportRepository.countByTenantIdAndSoarTrueAndSoarAckByIsNullAndIsDeletedFalse(tenantId)
+                serviceReportRepository.countByTenantIdAndSoarTrueAndSoarAckByIsNullAndIsDeletedFalse(tenantId),
+                0  // totalLeases — admin/manager only
         );
     }
 
@@ -232,14 +263,14 @@ public class DashboardService {
     }
 
     private DashboardResponse empty() {
-        return new DashboardResponse(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0);
+        return new DashboardResponse(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0);
     }
 
     private DashboardResponse emptyRep(UUID tenantId) {
         // rep with no clients — still show SOAR/tank counts for awareness
         TankCounts tc = tankCounts(tenantId, null);
         long soar = serviceReportRepository.countByTenantIdAndSoarTrueAndSoarAckByIsNullAndIsDeletedFalse(tenantId);
-        return new DashboardResponse(0,0,0,0,0,0,0,0,0,0,0,0,0,tc.critical(),tc.warning(),tc.healthy(),soar,0,0,0,0,0,0,0,0,0,0,0,0);
+        return new DashboardResponse(0,0,0,0,0,0,0,0,0,0,0,0,0,tc.critical(),tc.warning(),tc.healthy(),soar,0,0,0,0,0,0,0,0,0,0,0,0,0);
     }
 
     private UUID currentUserId() {

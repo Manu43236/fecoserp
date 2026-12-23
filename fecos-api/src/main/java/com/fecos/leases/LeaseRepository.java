@@ -14,6 +14,8 @@ import java.util.UUID;
 
 public interface LeaseRepository extends JpaRepository<LeaseEntity, UUID> {
 
+    long countByTenantIdAndIsDeletedFalse(UUID tenantId);
+
     // ── Account Rep coverage ───────────────────────────────────────────────────
     List<LeaseEntity> findAllByTenantIdAndAccountRepIdAndIsDeletedFalse(UUID tenantId, UUID accountRepId);
 

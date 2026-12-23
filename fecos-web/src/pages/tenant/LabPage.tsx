@@ -42,6 +42,18 @@ const SCALE_SEVERITY_OPTIONS: DropdownOption[] = [
   { value: 'SEVERE',   label: 'Severe'   },
 ]
 
+// Structured recommendation (P1-5)
+const REC_SEVERITY_OPTIONS: DropdownOption[] = [
+  { value: 'LOW',      label: 'Low'      },
+  { value: 'MEDIUM',   label: 'Medium'   },
+  { value: 'HIGH',     label: 'High'     },
+  { value: 'CRITICAL', label: 'Critical' },
+]
+const REC_TREATMENT_TYPE_OPTIONS: DropdownOption[] = [
+  { value: 'CONTINUOUS', label: 'Continuous' },
+  { value: 'BATCH',      label: 'Batch'      },
+]
+
 // ── Badges ────────────────────────────────────────────────────────────────────
 function PriorityBadge({ priority }: { priority: string }) {
   const isRush = priority === 'RUSH'
@@ -253,6 +265,12 @@ function ResultsPanel({ sample, onClose }: { sample: LabSampleRecord; onClose: (
   const [showOil, setShowOil]                     = useState(existing?.oilContent != null)
   const [oilContent, setOilContent]               = useState(existing?.oilContent?.toString() ?? '')
   const [labTechNotes, setLabTechNotes]           = useState(existing?.labTechNotes ?? '')
+  // Structured recommendation (P1-5)
+  const [recSeverity, setRecSeverity]             = useState(existing?.recSeverity ?? '')
+  const [recTreatmentType, setRecTreatmentType]   = useState(existing?.recTreatmentType ?? '')
+  const [recProductName, setRecProductName]       = useState(existing?.recProductName ?? '')
+  const [recRate, setRecRate]                     = useState(existing?.recRate?.toString() ?? '')
+  const [recNotes, setRecNotes]                   = useState(existing?.recNotes ?? '')
 
   const n = (v: string) => v !== '' ? parseFloat(v) : undefined
 
@@ -290,6 +308,11 @@ function ResultsPanel({ sample, onClose }: { sample: LabSampleRecord; onClose: (
       failureRecommendation: showFailure ? failureRec || undefined : undefined,
       oilContent: showOil ? n(oilContent) : undefined,
       labTechNotes: labTechNotes || undefined,
+      recSeverity: recSeverity || undefined,
+      recTreatmentType: recTreatmentType || undefined,
+      recProductName: recProductName || undefined,
+      recRate: n(recRate),
+      recNotes: recNotes || undefined,
     })
   }
 
@@ -435,6 +458,27 @@ function ResultsPanel({ sample, onClose }: { sample: LabSampleRecord; onClose: (
               <div className="space-y-1"><label className={lbl}>Oil Content mg/L</label>
                 <input type="number" step="any" value={oilContent} onChange={e => setOilContent(e.target.value)} className={inp} placeholder="—" /></div>
             )}
+
+            {/* Structured recommendation (P1-5) — visible on the treatment plan after approval */}
+            <div className="space-y-3 pt-1">
+              <p className={lbl}>Recommendation</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1"><label className={lbl}>Severity</label>
+                  <SearchableDropdown options={REC_SEVERITY_OPTIONS} value={recSeverity}
+                    onChange={v => setRecSeverity(v ?? '')} placeholder="Select…" showClear /></div>
+                <div className="space-y-1"><label className={lbl}>Treatment Type</label>
+                  <SearchableDropdown options={REC_TREATMENT_TYPE_OPTIONS} value={recTreatmentType}
+                    onChange={v => setRecTreatmentType(v ?? '')} placeholder="Select…" showClear /></div>
+                <div className="space-y-1"><label className={lbl}>Recommended Product</label>
+                  <input value={recProductName} onChange={e => setRecProductName(e.target.value)} className={inp} placeholder="e.g. FC-3000" /></div>
+                <div className="space-y-1"><label className={lbl}>Recommended Rate gal/day</label>
+                  <input type="number" step="any" value={recRate} onChange={e => setRecRate(e.target.value)} className={inp} placeholder="—" /></div>
+              </div>
+              <div className="space-y-1"><label className={lbl}>Recommendation Notes</label>
+                <textarea value={recNotes} onChange={e => setRecNotes(e.target.value)} rows={2}
+                  placeholder="Structured recommendation for the account rep / treatment plan…"
+                  className="w-full px-3 py-2.5 text-sm rounded-lg border border-gray-200 outline-none focus:ring-2 focus:ring-red-100 transition resize-none" /></div>
+            </div>
 
             <div className="space-y-1.5">
               <label className={lbl}>Lab Tech Notes</label>
@@ -655,6 +699,15 @@ function LabReportDrawer({ sample, onClose, onEnterResults, onStartTesting }: {
             {r.oilContent != null && (<>
               {section('Oil in Water')}
               {row('Oil Content', fmt(r.oilContent, ' mg/L'))}
+            </>)}
+
+            {(r.recSeverity || r.recTreatmentType || r.recProductName || r.recRate != null || r.recNotes) && (<>
+              {section('Recommendation')}
+              {r.recSeverity && row('Severity', r.recSeverity.charAt(0) + r.recSeverity.slice(1).toLowerCase(), r.recSeverity === 'CRITICAL' || r.recSeverity === 'HIGH')}
+              {r.recTreatmentType && row('Treatment Type', r.recTreatmentType.charAt(0) + r.recTreatmentType.slice(1).toLowerCase())}
+              {r.recProductName && row('Recommended Product', r.recProductName)}
+              {r.recRate != null && row('Recommended Rate', fmt(r.recRate, ' gal/day'))}
+              {r.recNotes && <p className="text-sm text-gray-700 leading-relaxed">{r.recNotes}</p>}
             </>)}
 
             {r.labTechNotes && (<>

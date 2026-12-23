@@ -36,5 +36,8 @@ public record DashboardResponse(
         long myTankWarning,
         long myTankHealthy,
         long myLabPending,
-        long mySoarFlags
+        long mySoarFlags,
+
+        // ── ADMIN + MANAGER (appended) ───────────────────
+        long totalLeases
 ) {}

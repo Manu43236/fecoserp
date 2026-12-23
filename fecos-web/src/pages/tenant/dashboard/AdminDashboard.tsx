@@ -1,4 +1,4 @@
-import { Building2, Drill, Cylinder, Droplets, FlaskConical, CheckCircle2, TestTube } from 'lucide-react'
+import { Building2, Drill, Cylinder, Droplets, FlaskConical, CheckCircle2, TestTube, Layers } from 'lucide-react'
 import type { DashboardStats } from '@/api/dashboard'
 import { CommandBar } from './shared/CommandBar'
 import { StatCard } from './shared/StatCard'
@@ -49,9 +49,10 @@ export function AdminDashboard({ stats, name }: Props) {
       <AlertStrip alerts={alerts} />
 
       {/* 4 — Asset stats */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <StatCard label="Clients"    value={stats.totalClients} icon={Building2} path="/clients" size="md"
           sub={stats.activeClients > 0 ? `${stats.activeClients} active` : undefined} />
+        <StatCard label="Leases"     value={stats.totalLeases}  icon={Layers}    path="/leases"  size="md" />
         <StatCard label="Wells"      value={stats.totalWells}   icon={Drill}     path="/wells"   size="md" />
         <StatCard label="Tanks"      value={stats.totalTanks}   icon={Cylinder}  path="/tanks"   size="md" />
         <StatCard label="Lab Pending" value={stats.labPending}  icon={TestTube}  path="/lab/queue" size="md" accent="#f59e0b" />

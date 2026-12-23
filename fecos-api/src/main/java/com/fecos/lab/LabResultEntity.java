@@ -139,4 +139,23 @@ public class LabResultEntity extends TenantAwareEntity {
 
     @Column(name = "requires_treatment_change", nullable = false)
     private boolean requiresTreatmentChange = false;
+
+    // ── Structured recommendation (P1-5) ───────────────────────────────────────
+    @Column(name = "rec_severity", length = 20)
+    private String recSeverity;         // LOW | MEDIUM | HIGH | CRITICAL
+
+    @Column(name = "rec_treatment_type", length = 20)
+    private String recTreatmentType;    // CONTINUOUS | BATCH
+
+    @Column(name = "rec_product_id")
+    private UUID recProductId;
+
+    @Column(name = "rec_product_name", length = 255)
+    private String recProductName;
+
+    @Column(name = "rec_rate", precision = 12, scale = 4)
+    private java.math.BigDecimal recRate;
+
+    @Column(name = "rec_notes", columnDefinition = "TEXT")
+    private String recNotes;
 }

@@ -502,6 +502,12 @@ function PlanDrawer({
     queryFn: () => tanksApi.get(historyTankId!).then(r => r.data.data!),
     enabled: !!historyTankId,
   })
+  // Full injection-rate audit for this plan (old → new, technician, visit, reason).
+  const { data: planHistoryData } = useQuery({
+    queryKey: ['plan-history', plan.id, historyLineId],
+    queryFn: () => plansApi.history(plan.id).then(r => r.data.data ?? []),
+    enabled: !!historyLineId,
+  })
   const tankOptions: DropdownOption[] = tanks
     .filter(t => t.status === 'AVAILABLE' || t.id === editingLine?.tankId)
     .map(t => {
@@ -866,6 +872,32 @@ function PlanDrawer({
 
         {/* Lines */}
         <div className="flex-1 overflow-y-auto px-5 py-4">
+          {/* Approved lab recommendation (P1-5) — latest for this well */}
+          {p.labRecommendation && (() => {
+            const rec = p.labRecommendation!
+            const sev = rec.severity
+            const sevCls = sev === 'CRITICAL' || sev === 'HIGH'
+              ? 'bg-red-50 border-red-200' : sev === 'MEDIUM'
+              ? 'bg-amber-50 border-amber-200' : 'bg-blue-50 border-blue-200'
+            const cap = (s: string | null) => s ? s.charAt(0) + s.slice(1).toLowerCase() : null
+            return (
+              <div className={`mb-4 rounded-xl border p-3 ${sevCls}`}>
+                <div className="flex items-center gap-2 mb-1.5">
+                  <FlaskConical size={13} className="text-gray-500" />
+                  <p className="text-xs font-semibold text-gray-700 uppercase tracking-wide">Lab Recommendation</p>
+                  {sev && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/70 text-gray-700">{cap(sev)}</span>}
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-700">
+                  {rec.treatmentType && <span><span className="text-gray-400">Type </span>{cap(rec.treatmentType)}</span>}
+                  {rec.productName && <span><span className="text-gray-400">Product </span>{rec.productName}</span>}
+                  {rec.rate != null && <span><span className="text-gray-400">Rate </span>{rec.rate} gal/day</span>}
+                </div>
+                {rec.notes && <p className="text-xs text-gray-600 mt-1.5">{rec.notes}</p>}
+                {rec.approvedAt && <p className="text-[10px] text-gray-400 mt-1">Approved {new Date(rec.approvedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</p>}
+              </div>
+            )
+          })()}
+
           <div className="flex items-center justify-between mb-3">
             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Chemical Line Items</p>
             <span className="text-xs text-gray-400">{lines.length} product{lines.length !== 1 ? 's' : ''}</span>
@@ -1183,6 +1215,21 @@ function PlanDrawer({
                             </div>
                           ))
                         )})()}
+                        {(planHistoryData ?? []).filter(e => e.event === 'RATE_CHANGE').length > 0 && (
+                          <div className="pt-2 mt-1 border-t border-gray-100">
+                            <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Rate Changes</p>
+                            {(planHistoryData ?? []).filter(e => e.event === 'RATE_CHANGE').map((e, i) => (
+                              <div key={i} className="flex items-start gap-2 py-1.5 border-b border-gray-100 last:border-0">
+                                <div className="w-1 h-1 rounded-full bg-amber-400 mt-1.5 shrink-0" />
+                                <p className="flex-1 min-w-0 text-xs text-gray-700">{e.detail}</p>
+                                <p className="text-[10px] text-gray-400 shrink-0">
+                                  {new Date(e.occurredAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                  {' '}{new Date(e.occurredAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     )}
 

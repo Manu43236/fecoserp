@@ -57,6 +57,13 @@ export interface LabResultRecord {
   approvedAt: string | null
   approvalNotes: string | null
   requiresTreatmentChange: boolean
+  // Structured recommendation (P1-5)
+  recSeverity: string | null
+  recTreatmentType: string | null
+  recProductId: string | null
+  recProductName: string | null
+  recRate: number | null
+  recNotes: string | null
 }
 
 export interface LabSampleRecord {
@@ -126,6 +133,13 @@ export interface LabResultPayload {
   failureRecommendation?: string
   oilContent?: number
   labTechNotes?: string
+  // Structured recommendation (P1-5)
+  recSeverity?: string
+  recTreatmentType?: string
+  recProductId?: string
+  recProductName?: string
+  recRate?: number
+  recNotes?: string
 }
 
 export const labApi = {

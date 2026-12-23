@@ -74,9 +74,11 @@ public class TankService {
 
     // Called by TreatmentPlanService when a line is assigned/released
     @Transactional
-    public void assignToPlan(UUID id) {
+    public void assignToPlan(UUID id, UUID wellId) {
         TankEntity t = findForTenant(id);
         t.setStatus(TankStatus.ASSIGNED);
+        // Stamp the tank with the well it now serves so tank list/detail shows it (was blank "—").
+        if (wellId != null) t.setWellId(wellId);
         tankRepository.save(t);
     }
 
@@ -85,6 +87,7 @@ public class TankService {
         TankEntity t = findForTenant(id);
         if (t.getStatus() == TankStatus.ASSIGNED) {
             t.setStatus(TankStatus.AVAILABLE);
+            t.setWellId(null);  // no longer serving a well
             tankRepository.save(t);
         }
     }
@@ -122,6 +125,28 @@ public class TankService {
         event.setTankId(tankId);
         event.setEventType(TankEventType.RATE_CHANGED);
         event.setRecRate(recRate);
+        event.setEventAt(Instant.now());
+        event.setPerformedById(currentUserId());
+        eventRepository.save(event);
+    }
+
+    /**
+     * Rate change that happens mid-treatment (e.g. a service visit). Snapshots the tank's
+     * current computed level onto the RATE_CHANGED event so dead-reckoning re-baselines here:
+     * the old rate is already baked into the snapshot, the new rate applies from now on.
+     * Unlike {@link #logRateChange}, this does not reset the level back to the last fill.
+     */
+    @Transactional
+    public void logRateChangeWithLevel(UUID tankId, BigDecimal newRate) {
+        TankEntity tank = tankRepository.findById(tankId)
+                .orElseThrow(() -> new EntityNotFoundException("Tank not found"));
+        BigDecimal currentLevel = calculateCurrentLevel(tankId, tank.getCapacityGallons());
+        TankEventEntity event = new TankEventEntity();
+        event.setTenantId(currentTenantId());
+        event.setTankId(tankId);
+        event.setEventType(TankEventType.RATE_CHANGED);
+        event.setRecRate(newRate);
+        event.setLevelPct(currentLevel);
         event.setEventAt(Instant.now());
         event.setPerformedById(currentUserId());
         eventRepository.save(event);
@@ -196,10 +221,16 @@ public class TankService {
     // ── Level Calculation (dead reckoning) ────────────────────────────────────────
 
     BigDecimal calculateCurrentLevel(UUID tankId, BigDecimal capacityGallons) {
-        // Find the most recent fill event — that's our baseline
+        // Baseline = most recent level-bearing event: a fill, refill, pause snapshot, or a
+        // mid-treatment rate change that snapshotted the level (logRateChangeWithLevel).
+        // RATE_CHANGED rows with no level (plan start/resume) are rate markers only, never baselines.
         List<TankEventEntity> fillEvents = eventRepository
                 .findAllByTankIdAndEventTypeInOrderByEventAtDesc(
-                        tankId, List.of(TankEventType.FILLED, TankEventType.REFILLED, TankEventType.PAUSED));
+                        tankId, List.of(TankEventType.FILLED, TankEventType.REFILLED,
+                                TankEventType.PAUSED, TankEventType.RATE_CHANGED))
+                .stream()
+                .filter(e -> e.getLevelPct() != null)
+                .toList();
 
         if (fillEvents.isEmpty()) return BigDecimal.ZERO;
 

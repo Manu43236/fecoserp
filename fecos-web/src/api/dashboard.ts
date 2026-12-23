@@ -35,6 +35,8 @@ export interface DashboardStats {
   myTankHealthy: number
   myLabPending: number
   mySoarFlags: number
+  // ADMIN + MANAGER (appended)
+  totalLeases: number
 }
 
 export interface ClientHealthItem {

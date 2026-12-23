@@ -48,4 +48,12 @@ public class LabResultRequest {
 
     // Notes
     private String labTechNotes;
+
+    // Structured recommendation (P1-5)
+    private String recSeverity;         // LOW | MEDIUM | HIGH | CRITICAL
+    private String recTreatmentType;    // CONTINUOUS | BATCH
+    private java.util.UUID recProductId;
+    private String recProductName;
+    private java.math.BigDecimal recRate;
+    private String recNotes;
 }

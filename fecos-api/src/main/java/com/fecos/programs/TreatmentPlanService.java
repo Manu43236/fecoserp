@@ -43,6 +43,8 @@ public class TreatmentPlanService {
     private final TankRepository tankRepository;
     private final PumpRepository pumpRepository;
     private final RefNumberService refNumberService;
+    private final RateChangeHistoryRepository rateChangeRepo;
+    private final com.fecos.lab.LabResultRepository labResultRepository;
 
     public Page<TreatmentPlanResponse> list(TreatmentPlanStatus status, UUID wellId, UUID accountRepId, int page, int size) {
         UUID tenantId = currentTenantId();
@@ -98,7 +100,7 @@ public class TreatmentPlanService {
         lineRepository.save(line);
 
         if (req.getTankId() != null) {
-            tankService.assignToPlan(req.getTankId());
+            tankService.assignToPlan(req.getTankId(), p.getWellId());
             if (req.getRecRate() != null && p.getStatus() == TreatmentPlanStatus.ACTIVE) {
                 tankService.logRateChange(req.getTankId(), req.getRecRate());
             }
@@ -114,8 +116,11 @@ public class TreatmentPlanService {
                 .orElseThrow(() -> new EntityNotFoundException("Line not found"));
         applyLine(line, req);
         lineRepository.save(line);
-        if (req.getTankId() != null && req.getRecRate() != null && p.getStatus() == TreatmentPlanStatus.ACTIVE) {
-            tankService.logRateChange(req.getTankId(), req.getRecRate());
+        if (req.getTankId() != null) {
+            tankService.assignToPlan(req.getTankId(), p.getWellId());
+            if (req.getRecRate() != null && p.getStatus() == TreatmentPlanStatus.ACTIVE) {
+                tankService.logRateChange(req.getTankId(), req.getRecRate());
+            }
         }
         return toResponse(p, true);
     }
@@ -354,13 +359,30 @@ public class TreatmentPlanService {
                     .toList();
         }
 
-        return TreatmentPlanResponse.from(p, wellName, leaseName, clientName, accountRepName, lines, lineCount);
+        // Detail view only (plan drawer): surface the latest APPROVED lab recommendation for this well.
+        TreatmentPlanResponse.LabRecommendation rec = null;
+        if (includeLines && p.getWellId() != null) {
+            var results = labResultRepository.findApprovedByWell(
+                    p.getTenantId(), p.getWellId(), com.fecos.lab.ApprovalStatus.APPROVED,
+                    org.springframework.data.domain.PageRequest.of(0, 1));
+            if (!results.isEmpty()) {
+                var r = results.get(0);
+                boolean hasRec = r.getRecSeverity() != null || r.getRecTreatmentType() != null
+                        || r.getRecProductName() != null || r.getRecRate() != null
+                        || (r.getRecNotes() != null && !r.getRecNotes().isBlank());
+                if (hasRec) {
+                    rec = new TreatmentPlanResponse.LabRecommendation(
+                            r.getRecSeverity(), r.getRecTreatmentType(), r.getRecProductName(),
+                            r.getRecRate(), r.getRecNotes(), r.getApprovedAt());
+                }
+            }
+        }
+
+        return TreatmentPlanResponse.from(p, wellName, leaseName, clientName, accountRepName, lines, lineCount, rec);
     }
 
     public List<PlanHistoryEvent> history(UUID planId) {
         TreatmentPlanEntity plan = findForTenant(planId);
-        List<TreatmentPlanLineEntity> lines =
-                lineRepository.findAllByProgramIdAndIsDeletedFalseOrderByCreatedAtAsc(planId);
         List<PlanHistoryEvent> events = new ArrayList<>();
         events.add(new PlanHistoryEvent("CREATED", "Plan Created", plan.getCreatedAt(), null));
         if (plan.getStartedAt() != null)
@@ -371,20 +393,24 @@ public class TreatmentPlanService {
             events.add(new PlanHistoryEvent("RESUMED", "Treatment Resumed", plan.getResumedAt(), null));
         if (plan.getSupersededAt() != null)
             events.add(new PlanHistoryEvent("SUPERSEDED", "Plan Superseded", plan.getSupersededAt(), null));
-        for (TreatmentPlanLineEntity line : lines) {
-            if (line.getRecRateUpdatedAt() != null && line.getRecRatePrevious() != null) {
-                String productName = productRepository.findById(line.getProductId())
-                        .map(p -> p.getName()).orElse("Product");
-                String detail = String.format("%s: %.0f → %.0f gal/day",
-                        productName,
-                        line.getRecRatePrevious().doubleValue(),
-                        line.getRecRate().doubleValue());
-                events.add(new PlanHistoryEvent("RATE_CHANGE", "Dosage Updated",
-                        line.getRecRateUpdatedAt(), detail));
-            }
+        // Full rate-change audit: old → new, technician, linked visit and reason.
+        for (RateChangeHistoryEntity rc : rateChangeRepo.findAllByProgramIdOrderByChangedAtDesc(planId)) {
+            String product = rc.getProductName() != null ? rc.getProductName() : "Product";
+            StringBuilder detail = new StringBuilder(String.format("%s: %s → %s gal/day",
+                    product, trimRate(rc.getOldRate()), trimRate(rc.getNewRate())));
+            if (rc.getChangedByName() != null) detail.append(" · by ").append(rc.getChangedByName());
+            if (rc.getVisitRef() != null)      detail.append(" · visit ").append(rc.getVisitRef());
+            if (rc.getReason() != null && !rc.getReason().isBlank())
+                detail.append(" · ").append(rc.getReason().strip());
+            events.add(new PlanHistoryEvent("RATE_CHANGE", "Dosage Updated",
+                    rc.getChangedAt(), detail.toString()));
         }
         events.sort(Comparator.comparing(PlanHistoryEvent::occurredAt).reversed());
         return events;
+    }
+
+    private static String trimRate(BigDecimal v) {
+        return v == null ? "—" : v.stripTrailingZeros().toPlainString();
     }
 
     private TreatmentPlanEntity findForTenant(UUID id) {

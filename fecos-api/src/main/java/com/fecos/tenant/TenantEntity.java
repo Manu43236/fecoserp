@@ -53,4 +53,7 @@ public class TenantEntity extends BaseEntity {
 
     @Column(name = "tenant_number", length = 5)
     private String tenantNumber;
+
+    @Column(name = "timezone", length = 64)
+    private String timezone;
 }
