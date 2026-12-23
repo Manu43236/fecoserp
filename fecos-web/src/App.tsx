@@ -8,7 +8,7 @@ import { useAuthStore } from '@/store/authStore'
 import type { Role } from '@/types'
 
 import { DialogProvider } from '@/components/ui/DialogProvider'
-import { AuthGuard, SuperAdminGuard, GuestGuard } from '@/layouts/AuthGuard'
+import { AuthGuard, SuperAdminGuard, GuestGuard, RouteRoleGuard } from '@/layouts/AuthGuard'
 import { PrivacyPolicyPage } from '@/pages/public/PrivacyPolicyPage'
 import { AppLayout } from '@/layouts/AppLayout'
 import { SuperAdminLayout } from '@/layouts/SuperAdminLayout'
@@ -164,6 +164,7 @@ function TenantRoutes() {
         </Route>
         <Route element={<AuthGuard />}>
           <Route element={<AppLayout />}>
+           <Route element={<RouteRoleGuard />}>
             <Route path="/dashboard"        element={<DashboardPage />} />
             <Route path="/clients"          element={<ClientsPage />} />
             <Route path="/leases"           element={<LeasesPage />} />
@@ -186,6 +187,7 @@ function TenantRoutes() {
             <Route path="/masters"          element={<MastersPage />} />
             <Route path="/rep/portfolio"    element={<PortfolioPage />} />
             <Route path="/rep/approvals"    element={<ApprovalsPage />} />
+           </Route>
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/login" replace />} />

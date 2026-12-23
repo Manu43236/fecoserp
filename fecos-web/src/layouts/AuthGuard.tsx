@@ -1,6 +1,6 @@
-import { Navigate, Outlet } from 'react-router-dom'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
-import { roleHomeMap, webRoles } from '@/lib/roleRoutes'
+import { roleHomeMap, webRoles, canAccessPath } from '@/lib/roleRoutes'
 
 export function AuthGuard() {
   const { isAuthenticated, user } = useAuthStore()
@@ -12,6 +12,17 @@ export function AuthGuard() {
     return <Navigate to="/login" replace />
   }
 
+  return <Outlet />
+}
+
+// Per-route role gate: blocks direct-URL access to modules outside a role's
+// nav (e.g. Account Rep hitting /users). Redirects to the role's home.
+export function RouteRoleGuard() {
+  const { user } = useAuthStore()
+  const { pathname } = useLocation()
+  if (user && !canAccessPath(user.role, pathname)) {
+    return <Navigate to={roleHomeMap[user.role]} replace />
+  }
   return <Outlet />
 }
 
