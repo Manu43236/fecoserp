@@ -1,7 +1,9 @@
 -- Leftover-chemical accountability on tank removal.
 -- Disposition rides on the existing REMOVED tank_events row (no new table).
-ALTER TABLE tank_events ADD COLUMN IF NOT EXISTS disposition_type      VARCHAR(30);
-ALTER TABLE tank_events ADD COLUMN IF NOT EXISTS disposition_qty       NUMERIC(10, 2);
-ALTER TABLE tank_events ADD COLUMN IF NOT EXISTS disposition_target_id UUID;
-ALTER TABLE tank_events ADD COLUMN IF NOT EXISTS disposition_reason    TEXT;
-ALTER TABLE tank_events ADD COLUMN IF NOT EXISTS disposition_ack       BOOLEAN;
+-- MySQL 8.0: no ADD COLUMN IF NOT EXISTS, no UUID type — UUIDs are CHAR(36) here.
+ALTER TABLE tank_events
+    ADD COLUMN disposition_type      VARCHAR(30)   NULL,
+    ADD COLUMN disposition_qty       DECIMAL(10,2) NULL,
+    ADD COLUMN disposition_target_id CHAR(36)      NULL,
+    ADD COLUMN disposition_reason    TEXT          NULL,
+    ADD COLUMN disposition_ack       BOOLEAN       NULL;
