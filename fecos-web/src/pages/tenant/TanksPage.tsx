@@ -10,6 +10,7 @@ import { tanksApi, type TankRecord, type TankPayload, type TankStatus, type Tank
 import { clientsApi } from '@/api/clients'
 import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
 import { ListShell, ListPager, SearchInput, EmptyState } from '@/components/ui'
+import { useDialogs } from '@/components/ui/DialogProvider'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useAuthStore, hasAnyRole } from '@/store/authStore'
 
@@ -249,6 +250,7 @@ function TankDrawer({ tank, onClose, onEdit, canDelete }: {
   tank: TankRecord; onClose: () => void; onEdit: () => void; canDelete: boolean
 }) {
   const qc = useQueryClient()
+  const dialogs = useDialogs()
 
   const deleteMutation = useMutation({
     mutationFn: () => tanksApi.delete(tank.id),
@@ -293,7 +295,23 @@ function TankDrawer({ tank, onClose, onEdit, canDelete }: {
               </button>
               {canDelete && (
                 <button
-                  onClick={() => { if (confirm('Delete this tank?')) deleteMutation.mutate() }}
+                  onClick={async () => {
+                    const linked = t.status !== 'AVAILABLE' || !!t.wellName
+                    const ok = await dialogs.confirm({
+                      title: 'Delete tank?',
+                      danger: true,
+                      confirmLabel: 'Delete',
+                      message: linked ? (
+                        <>
+                          <strong>{t.serialNumber ?? 'This tank'}</strong> is {t.status === 'AVAILABLE' ? 'linked' : t.status.toLowerCase()}
+                          {t.wellName ? <> at <strong>{t.wellName}</strong></> : null}
+                          {t.calculatedLevelPct > 0 ? <> and holds <strong>{t.calculatedLevelPct.toFixed(2)}%</strong> chemical</> : null}.
+                          Deleting it removes its history and any program link. This cannot be undone.
+                        </>
+                      ) : 'This cannot be undone.',
+                    })
+                    if (ok) deleteMutation.mutate()
+                  }}
                   disabled={deleteMutation.isPending}
                   className="w-8 h-8 flex items-center justify-center rounded-lg border border-red-100 text-red-500 hover:bg-red-50 transition-colors disabled:opacity-60">
                   <Trash2 size={13} />
@@ -306,7 +324,22 @@ function TankDrawer({ tank, onClose, onEdit, canDelete }: {
           </div>
           {canDelete && t.status !== 'AVAILABLE' && (
             <button
-              onClick={() => markAvailableMutation.mutate()}
+              onClick={async () => {
+                const ok = await dialogs.confirm({
+                  title: 'Mark tank available?',
+                  danger: true,
+                  confirmLabel: 'Mark Available',
+                  message: (
+                    <>
+                      <strong>{t.serialNumber ?? 'This tank'}</strong> is {t.status.toLowerCase()}
+                      {t.wellName ? <> at <strong>{t.wellName}</strong></> : null}
+                      {t.calculatedLevelPct > 0 ? <> with <strong>{t.calculatedLevelPct.toFixed(2)}%</strong> chemical</> : null}.
+                      Marking it available unlinks it from the well{t.wellName ? ' and its active program' : ''} and clears its level. Continue?
+                    </>
+                  ),
+                })
+                if (ok) markAvailableMutation.mutate()
+              }}
               disabled={markAvailableMutation.isPending}
               className="h-8 px-3 text-xs font-semibold rounded-lg border border-emerald-200 text-emerald-700 hover:bg-emerald-50 transition-colors disabled:opacity-60">
               Mark Available

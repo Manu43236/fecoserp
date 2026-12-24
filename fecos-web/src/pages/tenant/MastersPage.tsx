@@ -7,6 +7,7 @@ import { pumpTypesApi, type PumpTypeRecord } from '@/api/pumpTypes'
 import { productCategoriesApi, type ProductCategoryRecord } from '@/api/productCategories'
 import { productUnitsApi, type ProductUnitRecord } from '@/api/productUnits'
 import { BulkUploadButton } from '@/components/ui/BulkUploadButton'
+import { useDialogs } from '@/components/ui/DialogProvider'
 
 // ── Sidebar menu config ───────────────────────────────────────────────────────
 type SectionId = 'pump-types' | 'product-categories' | 'product-units'
@@ -131,8 +132,19 @@ function MasterSection<T extends MasterRecord>({
   bulkFn?: (file: File) => Promise<{ data: { data: { created: number; errors: Array<{ row: number; message: string }> } } }>
 }) {
   const qc = useQueryClient()
+  const dialogs = useDialogs()
   const [newName, setNewName] = useState('')
   const [adding, setAdding] = useState(false)
+
+  async function confirmDelete(item: MasterRecord) {
+    const ok = await dialogs.confirm({
+      title: 'Delete item?',
+      danger: true,
+      confirmLabel: 'Delete',
+      message: <>Delete <strong>{item.name}</strong>. Any products or pumps using it keep their saved value but it will no longer be selectable. This cannot be undone.</>,
+    })
+    if (ok) deleteMutation.mutate(item.id)
+  }
 
   const { data: items = [], isLoading } = useQuery({ queryKey: [queryKey], queryFn: fetchFn })
 
@@ -251,7 +263,7 @@ function MasterSection<T extends MasterRecord>({
                     <Power size={13} />
                   </button>
                   <button
-                    onClick={() => deleteMutation.mutate(item.id)}
+                    onClick={() => confirmDelete(item)}
                     disabled={deleteMutation.isPending}
                     className="w-7 h-7 rounded-md flex items-center justify-center text-gray-300 hover:text-red-500 hover:bg-red-50 transition-colors"
                   >

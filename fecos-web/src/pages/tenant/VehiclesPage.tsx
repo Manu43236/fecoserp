@@ -6,6 +6,7 @@ import { vehiclesApi } from '@/api/vehicles'
 import type { Vehicle, VehiclePayload, VehicleType, VehicleStatus } from '@/api/vehicles'
 import { SearchableDropdown } from '@/components/ui/SearchableDropdown'
 import { ListShell, ListPager, SearchInput, EmptyState } from '@/components/ui'
+import { useDialogs } from '@/components/ui/DialogProvider'
 import { useDebounce } from '@/hooks/useDebounce'
 
 const TYPE_OPTS = [
@@ -202,6 +203,7 @@ function VehiclePanel({ vehicle, onClose, onSaved }: {
 function VehicleDrawer({ vehicle, onClose, onEdit, onDeleted }: {
   vehicle: Vehicle; onClose: () => void; onEdit: () => void; onDeleted: () => void
 }) {
+  const dialogs = useDialogs()
   const deleteMutation = useMutation({
     mutationFn: () => vehiclesApi.delete(vehicle.id),
     onSuccess:  () => { toast.success('Vehicle removed'); onDeleted() },
@@ -268,7 +270,15 @@ function VehicleDrawer({ vehicle, onClose, onEdit, onDeleted }: {
         {/* Footer */}
         <div className="px-6 py-4 flex gap-3 shrink-0" style={{ borderTop: '1px solid rgba(0,0,0,0.07)' }}>
           <button
-            onClick={() => { if (confirm('Remove this vehicle?')) deleteMutation.mutate() }}
+            onClick={async () => {
+              const ok = await dialogs.confirm({
+                title: 'Remove vehicle?',
+                danger: true,
+                confirmLabel: 'Remove',
+                message: <>Remove <strong>{[vehicle.make, vehicle.model].filter(Boolean).join(' ') || vehicle.licensePlate || 'this vehicle'}</strong>. Any routes or driver assignments using it must be reassigned first. This cannot be undone.</>,
+              })
+              if (ok) deleteMutation.mutate()
+            }}
             disabled={deleteMutation.isPending}
             className="flex items-center gap-2 h-10 px-4 text-sm font-medium rounded-lg border border-red-200 text-red-600 hover:bg-red-50 transition-colors disabled:opacity-60">
             <Trash2 size={14} /> Remove

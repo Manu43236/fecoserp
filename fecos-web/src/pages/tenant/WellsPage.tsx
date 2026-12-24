@@ -11,6 +11,7 @@ import { leasesApi, type LeaseRecord } from '@/api/leases'
 import { pumpTypesApi, type PumpTypeRecord } from '@/api/pumpTypes'
 import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
 import { ListShell, ListPager, SearchInput, EmptyState } from '@/components/ui'
+import { useDialogs } from '@/components/ui/DialogProvider'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useAuthStore } from '@/store/authStore'
 
@@ -302,6 +303,7 @@ function WellDrawer({
 export function WellsPage() {
   const { user } = useAuthStore()
   const qc = useQueryClient()
+  const dialogs = useDialogs()
   const canEdit = user?.role === 'ADMIN'
 
   const [search, setSearch]           = useState('')
@@ -353,9 +355,14 @@ export function WellsPage() {
 
   function openCreate() { setEditing(undefined); setSelected(undefined); setFormOpen(true) }
   function openEdit(w: WellRecord) { setEditing(w); setSelected(undefined); setFormOpen(true) }
-  function handleDelete(w: WellRecord) {
-    if (!confirm(`Delete "${w.wellName}"?`)) return
-    deleteMutation.mutate(w.id)
+  async function handleDelete(w: WellRecord) {
+    const ok = await dialogs.confirm({
+      title: 'Delete well?',
+      danger: true,
+      confirmLabel: 'Delete',
+      message: <>Delete <strong>{w.wellName}</strong>. Any tanks, pumps, or treatment programs linked to it must be removed first. This cannot be undone.</>,
+    })
+    if (ok) deleteMutation.mutate(w.id)
   }
 
   const hasFilters = !!(search || leaseFilter || statusFilter)

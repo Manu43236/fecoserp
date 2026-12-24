@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import { X, ExternalLink, AlertTriangle } from 'lucide-react'
 import type React from 'react'
 import { labApi, type LabSampleRecord, type LabApprovePayload } from '@/api/lab'
+import { useDialogs } from '@/components/ui/DialogProvider'
 import { useAuthStore, hasAnyRole } from '@/store/authStore'
 import { formatDateTime } from '@/utils/format'
 
@@ -58,9 +59,31 @@ function criticalFlags(r: LabSampleRecord['result']): string[] {
 function ApprovalDrawer({ sample, onClose, canApprove }: { sample: LabSampleRecord; onClose: () => void; canApprove: boolean }) {
   const navigate   = useNavigate()
   const qc         = useQueryClient()
+  const dialogs    = useDialogs()
   const r          = sample.result
   const flags      = criticalFlags(r)
   const [notes, setNotes] = useState('')
+
+  async function approve(requiresTreatmentChange: boolean) {
+    if (requiresTreatmentChange && sample.activeTreatmentPlanId) {
+      const ok = await dialogs.confirm({
+        title: 'Supersede active program?',
+        danger: true,
+        confirmLabel: 'Supersede & Continue',
+        message: (
+          <>
+            <strong>{sample.wellName ?? 'This well'}</strong> has an active treatment program. Approving with a treatment change
+            marks it superseded, and <strong>treatment stops</strong> until you create and start the new program.
+            {r?.recProductName || r?.recRate != null
+              ? <><br/>Lab recommends <strong>{r?.recProductName ?? 'a product'}</strong>{r?.recRate != null ? <> at <strong>{r.recRate} gal/day</strong></> : null}.</>
+              : null}
+          </>
+        ),
+      })
+      if (!ok) return
+    }
+    mutation.mutate({ requiresTreatmentChange, approvalNotes: notes || undefined })
+  }
 
   const mutation = useMutation({
     mutationFn: (data: LabApprovePayload) => labApi.approve(sample.id, data),
@@ -216,14 +239,14 @@ function ApprovalDrawer({ sample, onClose, canApprove }: { sample: LabSampleReco
           />
           <div className="flex gap-2">
             <button
-              onClick={() => mutation.mutate({ requiresTreatmentChange: false, approvalNotes: notes || undefined })}
+              onClick={() => approve(false)}
               disabled={mutation.isPending}
               className="flex-1 h-10 text-sm font-semibold rounded-lg border-2 transition disabled:opacity-60"
               style={{ borderColor: 'var(--color-primary)', color: 'var(--color-primary)' }}>
               Approve — No Changes
             </button>
             <button
-              onClick={() => mutation.mutate({ requiresTreatmentChange: true, approvalNotes: notes || undefined })}
+              onClick={() => approve(true)}
               disabled={mutation.isPending}
               className="flex-1 h-10 text-sm font-semibold text-white rounded-lg transition disabled:opacity-60"
               style={{ backgroundColor: 'var(--color-primary)' }}>

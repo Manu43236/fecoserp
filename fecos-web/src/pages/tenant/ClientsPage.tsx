@@ -14,6 +14,7 @@ import { BulkUploadButton } from '@/components/ui/BulkUploadButton'
 import { usersApi, type UserRecord } from '@/api/users'
 import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
 import { ListShell, ListPager, SearchInput, EmptyState } from '@/components/ui'
+import { useDialogs } from '@/components/ui/DialogProvider'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useAuthStore } from '@/store/authStore'
 
@@ -429,6 +430,7 @@ function ClientDrawer({
 export function ClientsPage() {
   const { user } = useAuthStore()
   const qc = useQueryClient()
+  const dialogs = useDialogs()
   const canEdit = user?.role === 'ADMIN'
 
   const [search, setSearch]                     = useState('')
@@ -492,9 +494,14 @@ export function ClientsPage() {
     setFormOpen(true)
   }
 
-  function handleDelete(client: ClientRecord) {
-    if (!confirm(`Delete "${client.companyName}"? This cannot be undone.`)) return
-    deleteMutation.mutate(client.id)
+  async function handleDelete(client: ClientRecord) {
+    const ok = await dialogs.confirm({
+      title: 'Delete client?',
+      danger: true,
+      confirmLabel: 'Delete',
+      message: <>Delete <strong>{client.companyName}</strong>. Its leases, wells, tanks, pumps, and treatment programs must be removed first. This cannot be undone.</>,
+    })
+    if (ok) deleteMutation.mutate(client.id)
   }
 
   function handleFilterChange(setter: (v: string | null) => void) {

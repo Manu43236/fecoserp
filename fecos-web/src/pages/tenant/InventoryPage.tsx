@@ -333,7 +333,7 @@ function ProductsSection({ canEdit }: { canEdit: boolean }) {
   async function handleDelete(p: ProductRecord) {
     const ok = await dialogs.confirm({
       title: 'Delete product?',
-      message: `"${p.name}" will be permanently removed.`,
+      message: <><strong>{p.name}</strong> will be permanently removed. Any active treatment programs or warehouse stock using it must be cleared first. This cannot be undone.</>,
       danger: true, confirmLabel: 'Delete', cancelLabel: 'Cancel',
     })
     if (ok) deleteMutation.mutate(p.id, { onSuccess: () => setViewing(undefined) })

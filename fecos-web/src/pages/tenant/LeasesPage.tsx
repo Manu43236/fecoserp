@@ -12,6 +12,7 @@ import { BulkUploadButton } from '@/components/ui/BulkUploadButton'
 import { clientsApi, type ClientRecord } from '@/api/clients'
 import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
 import { ListShell, ListPager, SearchInput, EmptyState } from '@/components/ui'
+import { useDialogs } from '@/components/ui/DialogProvider'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useAuthStore } from '@/store/authStore'
 
@@ -344,6 +345,7 @@ function LeaseDrawer({
 export function LeasesPage() {
   const { user } = useAuthStore()
   const qc = useQueryClient()
+  const dialogs = useDialogs()
   const canEdit = user?.role === 'ADMIN'
 
   const [search, setSearch]           = useState('')
@@ -395,9 +397,14 @@ export function LeasesPage() {
 
   function openCreate() { setEditing(undefined); setSelected(undefined); setFormOpen(true) }
   function openEdit(l: LeaseRecord) { setEditing(l); setSelected(undefined); setFormOpen(true) }
-  function handleDelete(l: LeaseRecord) {
-    if (!confirm(`Delete "${l.leaseName}"? This cannot be undone.`)) return
-    deleteMutation.mutate(l.id)
+  async function handleDelete(l: LeaseRecord) {
+    const ok = await dialogs.confirm({
+      title: 'Delete lease?',
+      danger: true,
+      confirmLabel: 'Delete',
+      message: <>Delete <strong>{l.leaseName}</strong>. Its wells and any treatment programs under them must be removed first. This cannot be undone.</>,
+    })
+    if (ok) deleteMutation.mutate(l.id)
   }
 
   const hasFilters = !!(search || clientFilter || statusFilter)

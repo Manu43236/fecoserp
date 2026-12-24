@@ -13,6 +13,7 @@ import { yardsApi } from '@/api/yards'
 import { coverageApi, type CoverageSelection } from '@/api/coverage'
 import { RoleFilterDropdown, ROLES, roleMap, RoleBadges, sortRoles, isMobileRole } from '@/components/ui/RoleFilterDropdown'
 import { ListShell, ListPager, SearchInput, EmptyState } from '@/components/ui'
+import { useDialogs } from '@/components/ui/DialogProvider'
 import { RoleMultiSelect } from '@/components/ui/RoleMultiSelect'
 import { YardMultiSelect } from '@/components/ui/YardMultiSelect'
 import { CoverageEditor } from '@/components/users/CoverageEditor'
@@ -545,6 +546,7 @@ const PAGE_SIZE = 10
 
 export function UsersPage() {
   const qc = useQueryClient()
+  const dialogs = useDialogs()
   const [roleFilter, setRoleFilter] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
@@ -608,8 +610,45 @@ export function UsersPage() {
     setResetUser(u)
     setSelectedUser(undefined)
   }
-  function handleDelete(u: UserRecord) {
-    if (confirm(`Remove ${u.fullName}?`)) deleteMutation.mutate(u.id)
+  // What a user is responsible for, for the confirm message. ponytail: role-derived,
+  // no assignment counts on the record — add exact counts if a backend DTO field lands.
+  function assignmentNote(u: UserRecord): string | null {
+    if (u.roles.includes('ACCOUNT_REP')) return 'assigned clients and their treatment programs'
+    if (u.roles.some(isMobileRole)) return 'assigned routes and service visits'
+    return null
+  }
+
+  async function handleToggle(u: UserRecord) {
+    if (!u.isActive) return toggleMutation.mutate(u.id) // reactivating needs no warning
+    const note = assignmentNote(u)
+    const ok = await dialogs.confirm({
+      title: 'Deactivate user?',
+      danger: true,
+      confirmLabel: 'Deactivate',
+      message: (
+        <>
+          <strong>{u.fullName}</strong> will lose all access and can no longer sign in.
+          {note ? <> Their {note} stay in place but will have no one responsible until reassigned.</> : null}
+        </>
+      ),
+    })
+    if (ok) toggleMutation.mutate(u.id)
+  }
+
+  async function handleDelete(u: UserRecord) {
+    const note = assignmentNote(u)
+    const ok = await dialogs.confirm({
+      title: 'Remove user?',
+      danger: true,
+      confirmLabel: 'Remove',
+      message: (
+        <>
+          Permanently remove <strong>{u.fullName}</strong>.
+          {note ? <> Their {note} will be left unassigned.</> : null} This cannot be undone.
+        </>
+      ),
+    })
+    if (ok) deleteMutation.mutate(u.id)
   }
 
   const hasFilters = !!(search || roleFilter)
@@ -745,7 +784,7 @@ export function UsersPage() {
         onClose={() => setSelectedUser(undefined)}
         onEdit={openEdit}
         onResetPin={openResetPin}
-        onToggle={u => toggleMutation.mutate(u.id)}
+        onToggle={handleToggle}
         onDelete={handleDelete}
         isToggling={toggleMutation.isPending}
         isDeleting={deleteMutation.isPending}

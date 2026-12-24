@@ -9,6 +9,7 @@ import { yardsApi, type YardRecord, type YardPayload } from '@/api/yards'
 import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
 import { BulkUploadButton } from '@/components/ui/BulkUploadButton'
 import { ListShell, ListPager, SearchInput, EmptyState } from '@/components/ui'
+import { useDialogs } from '@/components/ui/DialogProvider'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useAuthStore, hasAnyRole } from '@/store/authStore'
 
@@ -155,6 +156,7 @@ function YardDrawer({ yard, onClose, onEdit, canDelete }: {
   yard: YardRecord; onClose: () => void; onEdit: () => void; canDelete: boolean
 }) {
   const qc = useQueryClient()
+  const dialogs = useDialogs()
 
   const deleteMutation = useMutation({
     mutationFn: () => yardsApi.delete(yard.id),
@@ -179,7 +181,15 @@ function YardDrawer({ yard, onClose, onEdit, canDelete }: {
             </button>
             {canDelete && (
               <button
-                onClick={() => { if (confirm('Delete this yard?')) deleteMutation.mutate() }}
+                onClick={async () => {
+                  const ok = await dialogs.confirm({
+                    title: 'Delete yard?',
+                    danger: true,
+                    confirmLabel: 'Delete',
+                    message: <>Delete <strong>{yard.name}</strong>. Users, clients, and inventory assigned to it must be moved first. This cannot be undone.</>,
+                  })
+                  if (ok) deleteMutation.mutate()
+                }}
                 disabled={deleteMutation.isPending}
                 className="w-8 h-8 flex items-center justify-center rounded-lg border border-red-100 text-red-500 hover:bg-red-50 transition-colors disabled:opacity-60">
                 <Trash2 size={13} />

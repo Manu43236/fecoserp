@@ -14,6 +14,7 @@ import { wellsApi } from '@/api/wells'
 import { plansApi } from '@/api/plans'
 import { pumpTypesApi } from '@/api/pumpTypes'
 import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
+import { useDialogs } from '@/components/ui/DialogProvider'
 import { useAuthStore } from '@/store/authStore'
 
 const PAGE_SIZE = 20
@@ -589,6 +590,7 @@ function PumpDrawer({ pump, onClose, onEdit, canEdit }: {
   pump: PumpRecord; onClose: () => void; onEdit: () => void; canEdit: boolean
 }) {
   const qc = useQueryClient()
+  const dialogs = useDialogs()
   const [deployOpen, setDeployOpen] = useState(false)
   const [maintOpen,  setMaintOpen]  = useState(false)
 
@@ -603,6 +605,23 @@ function PumpDrawer({ pump, onClose, onEdit, canEdit }: {
     onSuccess:  () => { qc.invalidateQueries({ queryKey: ['pumps'] }); qc.invalidateQueries({ queryKey: ['pump', p.id] }); toast.success('Pump pulled to shop') },
     onError:    () => toast.error('Failed to pull pump'),
   })
+
+  const deployedWhere = (verb: string) =>
+    dialogs.confirm({
+      title: `${verb} pump?`,
+      danger: true,
+      confirmLabel: verb,
+      message: (
+        <>
+          <strong>{p.serialNumber}</strong> is deployed
+          {p.tankSerial ? <> to tank <strong>{p.tankSerial}</strong></> : null}
+          {p.wellName ? <> at <strong>{p.wellName}</strong></> : null}.
+          {verb === 'Pull to Shop'
+            ? ' Pulling it stops chemical injection at that tank.'
+            : ' Sending it to repair stops chemical injection at that tank.'}
+        </>
+      ),
+    })
 
   const repairMutation = useMutation({
     mutationFn: () => pumpsApi.sendToRepair(p.id),
@@ -640,7 +659,24 @@ function PumpDrawer({ pump, onClose, onEdit, canEdit }: {
                 )}
                 {canEdit && (
                   <button
-                    onClick={() => { if (confirm('Delete this pump?')) deleteMutation.mutate() }}
+                    onClick={async () => {
+                      const deployed = p.status === 'DEPLOYED'
+                      const ok = await dialogs.confirm({
+                        title: 'Delete pump?',
+                        danger: true,
+                        confirmLabel: 'Delete',
+                        message: deployed ? (
+                          <>
+                            <strong>{p.serialNumber}</strong> is deployed
+                            {p.tankSerial ? <> to tank <strong>{p.tankSerial}</strong></> : null}
+                            {p.wellName ? <> at <strong>{p.wellName}</strong></> : null}
+                            {p.onActiveTreatment ? ' on an active treatment' : ''}.
+                            Deleting it removes the pump and its maintenance history. This cannot be undone.
+                          </>
+                        ) : 'This removes the pump and its maintenance history. This cannot be undone.',
+                      })
+                      if (ok) deleteMutation.mutate()
+                    }}
                     disabled={deleteMutation.isPending}
                     className="w-8 h-8 flex items-center justify-center rounded-lg border border-red-100 text-red-500 hover:bg-red-50 transition-colors disabled:opacity-60">
                     <Trash2 size={13} />
@@ -665,7 +701,7 @@ function PumpDrawer({ pump, onClose, onEdit, canEdit }: {
                   Pump is at <strong>{p.wellName ?? 'a well'}</strong> on an active treatment — pause or complete the treatment to pull back.
                 </p>
               ) : (
-                <button onClick={() => pullMutation.mutate()} disabled={pullMutation.isPending}
+                <button onClick={async () => { if (await deployedWhere('Pull to Shop')) pullMutation.mutate() }} disabled={pullMutation.isPending}
                   className="h-8 px-3 text-xs font-semibold rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-60">
                   Pull from Site
                 </button>
@@ -673,7 +709,7 @@ function PumpDrawer({ pump, onClose, onEdit, canEdit }: {
             )}
             {canEdit && p.status !== 'UNDER_REPAIR' && (
               p.onActiveTreatment ? null : (
-                <button onClick={() => repairMutation.mutate()} disabled={repairMutation.isPending}
+                <button onClick={async () => { if (p.status !== 'DEPLOYED' || await deployedWhere('Send to Repair')) repairMutation.mutate() }} disabled={repairMutation.isPending}
                   className="h-8 px-3 text-xs font-semibold rounded-lg border border-orange-200 text-orange-700 hover:bg-orange-50 transition-colors disabled:opacity-60 ml-2">
                   Send to Repair
                 </button>

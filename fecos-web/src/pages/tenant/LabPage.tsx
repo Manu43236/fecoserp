@@ -11,6 +11,7 @@ import {
 import { wellsApi, type WellRecord } from '@/api/wells'
 import { usersApi, type UserRecord } from '@/api/users'
 import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
+import { useDialogs } from '@/components/ui/DialogProvider'
 import { useAuthStore, hasAnyRole } from '@/store/authStore'
 import { useNavigate } from 'react-router-dom'
 
@@ -523,6 +524,7 @@ function LabReportDrawer({ sample, onClose, onEnterResults, onStartTesting }: {
 }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const dialogs = useDialogs()
   const { user } = useAuthStore()
   const canApprove = hasAnyRole(user, 'ACCOUNT_REP', 'ADMIN')
   const canEdit    = hasAnyRole(user, 'LAB_TECH', 'ADMIN')
@@ -569,7 +571,25 @@ function LabReportDrawer({ sample, onClose, onEnterResults, onStartTesting }: {
       toast.error((e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Failed'),
   })
 
-  function handleApprove(requiresTreatmentChange: boolean) {
+  async function handleApprove(requiresTreatmentChange: boolean) {
+    // Superseding an active program stops treatment until a replacement is started — confirm first.
+    if (requiresTreatmentChange && s.activeTreatmentPlanId) {
+      const ok = await dialogs.confirm({
+        title: 'Supersede active program?',
+        danger: true,
+        confirmLabel: 'Supersede & Continue',
+        message: (
+          <>
+            <strong>{s.wellName ?? 'This well'}</strong> has an active treatment program. Approving with a treatment change
+            marks it superseded, and <strong>treatment stops</strong> until you create and start the new program.
+            {r?.recProductName || r?.recRate != null
+              ? <><br/>Lab recommends <strong>{r?.recProductName ?? 'a product'}</strong>{r?.recRate != null ? <> at <strong>{r.recRate} gal/day</strong></> : null}.</>
+              : null}
+          </>
+        ),
+      })
+      if (!ok) return
+    }
     approveMutation.mutate({ requiresTreatmentChange, approvalNotes: approvalNotes || undefined })
   }
 

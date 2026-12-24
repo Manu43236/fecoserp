@@ -15,6 +15,7 @@ import { leasesApi, type LeaseRecord } from '@/api/leases'
 import { productsApi } from '@/api/products'
 import { tanksApi, type TankRecord, type TankStatus, type TankEventPayload } from '@/api/tanks'
 import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
+import { useDialogs } from '@/components/ui/DialogProvider'
 import { useAuthStore, hasAnyRole } from '@/store/authStore'
 import api from '@/lib/axios'
 import type { ApiResponse } from '@/types'
@@ -91,7 +92,8 @@ const lineSchema = z.object({
   schedule:           z.enum(['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY']).optional(),
   notes:              z.string().optional().or(z.literal('')),
   tankId:            z.string().optional().or(z.literal('')),
-  tankLevelPct:      z.string().optional().or(z.literal('')),
+  tankLevelPct:      z.string().optional().or(z.literal(''))
+                       .refine(v => !v || (Number(v) >= 0 && Number(v) <= 100), 'Tank level must be between 0 and 100'),
   tankLevelCheckedAt: z.string().optional().or(z.literal('')),
 })
 type LineFormData = z.infer<typeof lineSchema>
@@ -455,6 +457,7 @@ function PlanDrawer({
   canDelete: boolean
 }) {
   const qc = useQueryClient()
+  const dialogs = useDialogs()
   const [showLineForm, setShowLineForm] = useState(false)
   const [editingLine, setEditingLine] = useState<PlanLineRecord | null>(null)
   const [deployPumpLine, setDeployPumpLine] = useState<PlanLineRecord | null>(null)
@@ -551,13 +554,24 @@ function PlanDrawer({
     tankEventMutation.mutate({ tankId, data: { eventType: 'INSTALLED', eventAt: new Date().toISOString() } })
   }
 
-  function handleMarkRemoved(tankId: string) {
-    if (!confirm('Mark this tank as removed from the well?')) return
-    tankEventMutation.mutate({ tankId, data: { eventType: 'REMOVED', eventAt: new Date().toISOString() } })
+  async function handleMarkRemoved(tankId: string) {
+    const t = tankMap.get(tankId)
+    const leftover = t && t.calculatedLevelPct > 0
+    const ok = await dialogs.confirm({
+      title: 'Remove tank from well?',
+      danger: true,
+      confirmLabel: 'Remove Tank',
+      message: leftover ? (
+        <>This tank still holds <strong>{t!.calculatedLevelPct.toFixed(2)}%</strong> (~{Math.round(t!.calculatedLevelGallons ?? 0).toLocaleString()} gal) of chemical.
+          Removing it from the well unlinks it; record where the leftover chemical goes in tank history afterwards.</>
+      ) : <>This unlinks the tank from the well and stops it from this program.</>,
+    })
+    if (ok) tankEventMutation.mutate({ tankId, data: { eventType: 'REMOVED', eventAt: new Date().toISOString() } })
   }
 
   function handleLogRefill(tankId: string) {
     if (!refillAmount) return toast.error('Enter gallons added')
+    if (parseFloat(refillAmount) <= 0) return toast.error('Gallons added must be greater than 0')
     const t = tankMap.get(tankId)
     if (t) {
       const remaining = Math.ceil(t.capacityGallons - (t.calculatedLevelGallons ?? 0))
@@ -643,12 +657,32 @@ function PlanDrawer({
     }
   }
 
-  function onAddLine(data: LineFormData) {
+  // Warn (don't block) when a daily rate is implausible vs the tank it feeds.
+  // ponytail: simple heuristics — drains tank in <1 day, or exceeds an absolute ceiling.
+  const ABSURD_RATE_GAL_DAY = 1000
+  async function rateSane(data: LineFormData): Promise<boolean> {
+    const rate = parseFloat(data.recRate)
+    if (data.method !== 'CONTINUOUS' || !isFinite(rate)) return true
+    const cap = data.tankId ? tankMap.get(data.tankId)?.capacityGallons : undefined
+    const drainsFast = cap != null && rate >= cap
+    if (!drainsFast && rate < ABSURD_RATE_GAL_DAY) return true
+    return dialogs.confirm({
+      title: 'Unusually high rate',
+      confirmLabel: 'Use This Rate',
+      message: drainsFast
+        ? <><strong>{rate} gal/day</strong> would empty a {cap!.toLocaleString()} gal tank in under a day. Double-check the rate before saving.</>
+        : <><strong>{rate} gal/day</strong> is very high for chemical injection. Double-check the rate before saving.</>,
+    })
+  }
+
+  async function onAddLine(data: LineFormData) {
+    if (!(await rateSane(data))) return
     addLineMutation.mutate(buildLinePayload(data))
   }
 
-  function onUpdateLine(data: LineFormData) {
+  async function onUpdateLine(data: LineFormData) {
     if (!editingLine) return
+    if (!(await rateSane(data))) return
     updateLineMutation.mutate({ lineId: editingLine.id, data: buildLinePayload(data) })
   }
 
@@ -674,6 +708,46 @@ function PlanDrawer({
   const usedProductIds = new Set(lines.map(l => l.productId))
   const availableProductOptions = productOptions.filter(opt => !usedProductIds.has(opt.value) || opt.value === editingLine?.productId)
 
+  const well = p.wellName ?? 'this well'
+
+  // Lowest tank level across the program's lines — used to warn on Start at empty.
+  function lowestTankPct(): number | null {
+    const pcts = lines
+      .map(l => (l.tankId ? tankMap.get(l.tankId)?.calculatedLevelPct : undefined))
+      .filter((v): v is number => typeof v === 'number')
+    return pcts.length ? Math.min(...pcts) : null
+  }
+
+  async function runTransition(action: 'start' | 'pause' | 'suspend' | 'complete' | 'resume') {
+    const low = lowestTankPct()
+    const MESSAGES: Record<typeof action, { title: string; confirmLabel: string; body: React.ReactNode }> = {
+      start: {
+        title: 'Start treatment?', confirmLabel: 'Start',
+        body: <>Chemical injection begins at <strong>{well}</strong> and tank levels start depleting.
+          {low !== null && low <= 1 ? <><br/><span className="text-amber-700">A tank is at {low.toFixed(2)}% — it is effectively empty. Refill before starting.</span></> : null}</>,
+      },
+      pause: {
+        title: 'Pause treatment?', confirmLabel: 'Pause',
+        body: <>Injection at <strong>{well}</strong> stops until you resume. Tanks and pumps stay in place.</>,
+      },
+      suspend: {
+        title: 'Remove tanks & suspend?', confirmLabel: 'Suspend',
+        body: <>This suspends treatment at <strong>{well}</strong> and releases its tanks. You can resume later.</>,
+      },
+      complete: {
+        title: 'Complete treatment?', confirmLabel: 'Complete',
+        body: <>This ends the program at <strong>{well}</strong> for good and releases its tanks and pumps. This cannot be undone.</>,
+      },
+      resume: {
+        title: 'Resume treatment?', confirmLabel: 'Resume',
+        body: <>Injection at <strong>{well}</strong> restarts and tank levels resume depleting.</>,
+      },
+    }
+    const m = MESSAGES[action]
+    const ok = await dialogs.confirm({ title: m.title, confirmLabel: m.confirmLabel, danger: action === 'complete' || action === 'suspend', message: m.body })
+    if (ok) transitionMutation.mutate(action)
+  }
+
   return (
     <>
     <div className="fixed inset-0 z-40 flex justify-end">
@@ -696,7 +770,15 @@ function PlanDrawer({
               )}
               {canDelete && p.status === 'DRAFT' && (
                 <button
-                  onClick={() => { if (confirm('Delete this program?')) deletePlanMutation.mutate() }}
+                  onClick={async () => {
+                    const ok = await dialogs.confirm({
+                      title: 'Delete program?',
+                      danger: true,
+                      confirmLabel: 'Delete',
+                      message: <>Delete the draft program for <strong>{well}</strong> and its {lines.length} product line{lines.length === 1 ? '' : 's'}. Assigned tanks and pumps are released. This cannot be undone.</>,
+                    })
+                    if (ok) deletePlanMutation.mutate()
+                  }}
                   className="w-8 h-8 flex items-center justify-center rounded-lg border border-red-100 text-red-500 hover:bg-red-50 transition-colors">
                   <Trash2 size={13} />
                 </button>
@@ -716,7 +798,7 @@ function PlanDrawer({
               const isReady   = tankReady && pumpReady
               return (
                 <button
-                  onClick={() => transitionMutation.mutate('start')}
+                  onClick={() => runTransition('start')}
                   disabled={!isReady || transitionMutation.isPending}
                   title={!isReady ? (!tankReady ? 'All tanks must be installed at the well first' : 'Deploy pumps to all tanks first') : undefined}
                   className="h-7 px-3 text-xs font-semibold rounded-lg text-white transition disabled:opacity-40 disabled:cursor-not-allowed"
@@ -726,26 +808,26 @@ function PlanDrawer({
               )
             })()}
             {canEdit && p.status === 'ACTIVE' && (<>
-              <button onClick={() => transitionMutation.mutate('pause')} disabled={transitionMutation.isPending}
+              <button onClick={() => runTransition('pause')} disabled={transitionMutation.isPending}
                 className="h-7 px-3 text-xs font-semibold rounded-lg border border-amber-200 text-amber-700 hover:bg-amber-50 transition disabled:opacity-60">
                 Pause Treatment
               </button>
-              <button onClick={() => { if (confirm('Remove tanks and suspend this treatment?')) transitionMutation.mutate('suspend') }} disabled={transitionMutation.isPending}
+              <button onClick={() => runTransition('suspend')} disabled={transitionMutation.isPending}
                 className="h-7 px-3 text-xs font-semibold rounded-lg border border-orange-200 text-orange-700 hover:bg-orange-50 transition disabled:opacity-60">
                 Remove Tanks
               </button>
-              <button onClick={() => { if (confirm('Mark this treatment as completed?')) transitionMutation.mutate('complete') }} disabled={transitionMutation.isPending}
+              <button onClick={() => runTransition('complete')} disabled={transitionMutation.isPending}
                 className="h-7 px-3 text-xs font-semibold rounded-lg border border-blue-200 text-blue-700 hover:bg-blue-50 transition disabled:opacity-60">
                 Complete
               </button>
             </>)}
             {canEdit && (p.status === 'PAUSED' || p.status === 'SUSPENDED') && (<>
-              <button onClick={() => transitionMutation.mutate('resume')} disabled={transitionMutation.isPending}
+              <button onClick={() => runTransition('resume')} disabled={transitionMutation.isPending}
                 className="h-7 px-3 text-xs font-semibold rounded-lg text-white transition disabled:opacity-60"
                 style={{ backgroundColor: 'var(--color-primary)' }}>
                 Resume Treatment
               </button>
-              <button onClick={() => { if (confirm('Mark this treatment as completed?')) transitionMutation.mutate('complete') }} disabled={transitionMutation.isPending}
+              <button onClick={() => runTransition('complete')} disabled={transitionMutation.isPending}
                 className="h-7 px-3 text-xs font-semibold rounded-lg border border-blue-200 text-blue-700 hover:bg-blue-50 transition disabled:opacity-60">
                 Complete
               </button>
@@ -1144,9 +1226,16 @@ function PlanDrawer({
                             <Cylinder size={11} /> Log Refill
                           </button>
                           <button
-                            onClick={() => {
-                              if (!confirm('Mark this tank as empty? This will set the chemical level to 0%.')) return
-                              tankEventMutation.mutate({ tankId: tank.id, data: { eventType: 'EMPTIED', eventAt: new Date().toISOString() } })
+                            onClick={async () => {
+                              const ok = await dialogs.confirm({
+                                title: 'Empty tank?',
+                                danger: true,
+                                confirmLabel: 'Empty Tank',
+                                message: <>This sets <strong>{tank.serialNumber ?? 'the tank'}</strong> to 0%
+                                  {tank.calculatedLevelPct > 0 ? <> (currently {tank.calculatedLevelPct.toFixed(2)}%, ~{Math.round(tank.calculatedLevelGallons ?? 0).toLocaleString()} gal)</> : null}.
+                                  Use this only when the tank is physically empty.</>,
+                              })
+                              if (ok) tankEventMutation.mutate({ tankId: tank.id, data: { eventType: 'EMPTIED', eventAt: new Date().toISOString() } })
                             }}
                             disabled={tankEventMutation.isPending}
                             className="flex items-center gap-1.5 h-7 px-3 text-xs font-semibold rounded-lg border border-orange-100 text-orange-600 hover:bg-orange-50 transition-colors disabled:opacity-60">
