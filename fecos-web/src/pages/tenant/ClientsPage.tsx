@@ -558,7 +558,6 @@ export function ClientsPage() {
           </button>
         )}
       </>}
-      topPager={<ListPager compact page={page} totalPages={totalPages} total={total} onChange={setPage} />}
       bottomPager={<ListPager page={page} totalPages={totalPages} total={total} onChange={setPage} />}
     >
       {/* Table */}

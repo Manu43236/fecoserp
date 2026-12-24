@@ -412,7 +412,6 @@ export function WellsPage() {
           </button>
         )}
       </>}
-      topPager={<ListPager compact page={page} totalPages={totalPages} total={total} onChange={setPage} />}
       bottomPager={<ListPager page={page} totalPages={totalPages} total={total} onChange={setPage} />}
     >
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">

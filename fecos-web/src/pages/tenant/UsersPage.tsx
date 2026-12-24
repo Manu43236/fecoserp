@@ -639,7 +639,6 @@ export function UsersPage() {
           </button>
         )}
       </>}
-      topPager={<ListPager compact page={page} totalPages={totalPages} total={filtered.length} onChange={setPage} />}
       bottomPager={<ListPager page={page} totalPages={totalPages} total={filtered.length} onChange={setPage} />}
     >
       {/* Stats */}

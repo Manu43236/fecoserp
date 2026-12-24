@@ -5,14 +5,13 @@ interface ListShellProps {
   subtitle?: string
   actions?: ReactNode     // top-right: create button, bulk actions
   filters?: ReactNode     // search + filter dropdowns — kept on a sticky row
-  topPager?: ReactNode    // compact pager shown in the sticky filter row
   bottomPager?: ReactNode // full pager pinned to the sticky footer
   children: ReactNode     // the table / list body (the only part that scrolls)
 }
 
 /** List-page scaffold: sticky header + filters + pagination, and a single
  *  scroll region for the table body so controls never scroll out of view. */
-export function ListShell({ title, subtitle, actions, filters, topPager, bottomPager, children }: ListShellProps) {
+export function ListShell({ title, subtitle, actions, filters, bottomPager, children }: ListShellProps) {
   return (
     <div className="flex flex-col h-full">
       {/* Sticky header + filters */}
@@ -24,11 +23,8 @@ export function ListShell({ title, subtitle, actions, filters, topPager, bottomP
           </div>
           {actions && <div className="flex items-center gap-3 shrink-0">{actions}</div>}
         </div>
-        {(filters || topPager) && (
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-2 flex-wrap">{filters}</div>
-            {topPager && <div className="shrink-0">{topPager}</div>}
-          </div>
+        {filters && (
+          <div className="flex items-center gap-2 flex-wrap">{filters}</div>
         )}
       </div>
 

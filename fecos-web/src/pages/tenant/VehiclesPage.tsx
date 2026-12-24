@@ -351,7 +351,6 @@ export default function VehiclesPage() {
           </button>
         )}
       </>}
-      topPager={<ListPager compact page={page} totalPages={pages} total={total} onChange={setPage} />}
       bottomPager={<ListPager page={page} totalPages={pages} total={total} onChange={setPage} />}
     >
       {/* Table */}

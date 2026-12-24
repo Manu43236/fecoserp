@@ -437,7 +437,7 @@ export default function RawMaterialQcPage() {
       </div>
 
       {/* Tabs */}
-      <div className="bg-white px-6 shrink-0 flex items-center justify-between gap-3" style={{ borderBottom: '1px solid rgba(0,0,0,0.07)' }}>
+      <div className="bg-white px-6 shrink-0" style={{ borderBottom: '1px solid rgba(0,0,0,0.07)' }}>
         <div className="flex gap-1">
           {STATUS_TABS.map(tab => (
             <button key={tab.value}
@@ -451,7 +451,6 @@ export default function RawMaterialQcPage() {
             </button>
           ))}
         </div>
-        <ListPager compact page={page} totalPages={pages} total={total} onChange={setPage} />
       </div>
 
       {/* Table */}
