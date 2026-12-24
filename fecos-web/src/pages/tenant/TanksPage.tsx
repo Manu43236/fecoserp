@@ -76,8 +76,8 @@ const tankSchema = z.object({
 })
 type TankFormData = z.infer<typeof tankSchema>
 
-function TankFormPanel({ open, onClose, tank }: {
-  open: boolean; onClose: () => void; tank?: TankRecord
+export function TankFormPanel({ open, onClose, tank, onCreated }: {
+  open: boolean; onClose: () => void; tank?: TankRecord; onCreated?: (t: TankRecord) => void
 }) {
   const qc = useQueryClient()
   const isEdit = !!tank
@@ -109,9 +109,12 @@ function TankFormPanel({ open, onClose, tank }: {
   const mutation = useMutation({
     mutationFn: (data: TankPayload) =>
       isEdit ? tanksApi.update(tank!.id, data) : tanksApi.create(data),
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast.success(isEdit ? 'Tank updated' : 'Tank registered')
       qc.invalidateQueries({ queryKey: ['tanks'] })
+      qc.invalidateQueries({ queryKey: ['tanks-all'] })
+      const created = res.data.data
+      if (!isEdit && created && onCreated) onCreated(created)
       onClose(); reset()
     },
     onError: (err: any) => toast.error(err?.response?.data?.message ?? 'Failed to save tank'),

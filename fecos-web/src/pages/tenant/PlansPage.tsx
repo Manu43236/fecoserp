@@ -16,6 +16,7 @@ import { productsApi } from '@/api/products'
 import { tanksApi, type TankRecord, type TankStatus, type TankEventPayload } from '@/api/tanks'
 import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
 import { useDialogs } from '@/components/ui/DialogProvider'
+import { TankFormPanel } from './TanksPage'
 import { useAuthStore, hasAnyRole } from '@/store/authStore'
 import api from '@/lib/axios'
 import type { ApiResponse } from '@/types'
@@ -459,6 +460,7 @@ function PlanDrawer({
   const qc = useQueryClient()
   const dialogs = useDialogs()
   const [showLineForm, setShowLineForm] = useState(false)
+  const [showTankCreate, setShowTankCreate] = useState(false)
   const [editingLine, setEditingLine] = useState<PlanLineRecord | null>(null)
   const [deployPumpLine, setDeployPumpLine] = useState<PlanLineRecord | null>(null)
   const [selectedPumpId, setSelectedPumpId] = useState('')
@@ -1442,13 +1444,19 @@ function PlanDrawer({
                       </p>
 
                       {!editingLine && (
-                        <SearchableDropdown
-                          value={watch('tankId') || null}
-                          onChange={v => setValue('tankId', v ?? '')}
-                          options={tankOptions}
-                          placeholder="Select tank…"
-                          searchPlaceholder="Search by ref, serial, or owner…"
-                        />
+                        <>
+                          <SearchableDropdown
+                            value={watch('tankId') || null}
+                            onChange={v => setValue('tankId', v ?? '')}
+                            options={tankOptions}
+                            placeholder="Select tank…"
+                            searchPlaceholder="Search by ref, serial, or owner…"
+                          />
+                          <button type="button" onClick={() => setShowTankCreate(true)}
+                            className="text-xs font-medium hover:underline" style={{ color: 'var(--color-primary)' }}>
+                            + Register new tank
+                          </button>
+                        </>
                       )}
 
                       {((!editingLine && tankMap.get(watch('tankId') ?? '')?.owner === 'THIRD_PARTY') ||
@@ -1561,6 +1569,13 @@ function PlanDrawer({
         </div>
       </div>
     )}
+
+    {/* Inline tank registration from the Add Product tank selector */}
+    <TankFormPanel
+      open={showTankCreate}
+      onClose={() => setShowTankCreate(false)}
+      onCreated={t => { setValue('tankId', t.id); qc.invalidateQueries({ queryKey: ['tanks-all'] }) }}
+    />
     </>
   )
 }
