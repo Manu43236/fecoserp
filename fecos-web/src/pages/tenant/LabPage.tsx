@@ -563,9 +563,12 @@ function LabReportDrawer({ sample, onClose, onEnterResults, onStartTesting }: {
       qc.invalidateQueries({ queryKey: ['lab'] })
       qc.invalidateQueries({ queryKey: ['lab-sample', sample.id] })
       qc.invalidateQueries({ queryKey: ['plans'] })
-      if (variables.requiresTreatmentChange) {
-        toast.success('Approved — active program superseded. Create new program.')
-        navigate('/plans', { state: { wellId: sample.wellId, triggeredByLabSampleId: sample.id, sampleNumber: sample.sampleNumber } })
+      if (variables.applyMode === 'IN_PLACE') {
+        toast.success('Approved — treatment rate updated. Program continues.')
+      } else if (variables.requiresTreatmentChange) {
+        // Backend supersedes the old program and creates the replacement DRAFT (carrying tanks/pumps/lines).
+        toast.success('Approved — replacement draft created. Review and start it under Programs.')
+        navigate('/plans')
       } else {
         toast.success('Approved — current plan continues.')
       }

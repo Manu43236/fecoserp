@@ -4,6 +4,7 @@ import com.fecos.common.RefNumberService;
 import com.fecos.inventory.InventoryService;
 import com.fecos.inventory.InventoryTransactionRequest;
 import com.fecos.inventory.InventoryTransactionType;
+import com.fecos.products.ProductRepository;
 import com.fecos.programs.TreatmentPlanLineEntity;
 import com.fecos.programs.TreatmentPlanLineRepository;
 import com.fecos.users.UserRepository;
@@ -39,6 +40,7 @@ public class TankService {
     private final RefNumberService refNumberService;
     private final TreatmentPlanLineRepository planLineRepository;
     private final InventoryService inventoryService;
+    private final ProductRepository productRepository;
 
     public Page<TankResponse> list(TankStatus status, TankOwner owner, String search, int page, int size) {
         UUID tenantId = currentTenantId();
@@ -251,11 +253,17 @@ public class TankService {
                         .findFirst()
                         .orElseThrow(() -> new IllegalArgumentException(
                                 "Cannot determine the product in this tank; use another disposition"));
+                // unit is NOT NULL on inventory_transactions — carry the product's stock unit.
+                String unit = productRepository.findById(productId)
+                        .map(p -> p.getUnit())
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Cannot determine the product in this tank; use another disposition"));
                 InventoryTransactionRequest tx = new InventoryTransactionRequest();
                 tx.setWarehouseId(req.getDispositionTargetId());
                 tx.setProductId(productId);
                 tx.setType(InventoryTransactionType.RECEIPT);
                 tx.setQuantity(qty);
+                tx.setUnit(unit);
                 tx.setTransactionDate(req.getEventAt().atZone(java.time.ZoneOffset.UTC).toLocalDate());
                 tx.setNotes("Leftover chemical returned from tank "
                         + (tank.getSerialNumber() != null ? tank.getSerialNumber() : tank.getRefNumber()));
