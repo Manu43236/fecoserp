@@ -480,6 +480,14 @@ function PlanDrawer({
     queryFn: () => productsApi.list({ isActive: true, size: 5000 }).then(r => r.data.data?.content ?? []),
   })
 
+  // Sibling ACTIVE program on the same well — starting this one will supersede it.
+  const { data: wellPlans = [] } = useQuery({
+    queryKey: ['plans-by-well', plan.wellId],
+    queryFn: () => plansApi.list({ wellId: plan.wellId, size: 200 }).then(r => r.data.data?.content ?? []),
+    enabled: plan.status === 'DRAFT',
+  })
+  const siblingActive = wellPlans.find(wp => wp.id !== plan.id && wp.status === 'ACTIVE')
+
   const { data: tanksData } = useQuery({
     queryKey: ['tanks-all'],
     queryFn: () => tanksApi.list({ size: 5000 }).then(r => r.data.data?.content ?? []),
@@ -722,8 +730,9 @@ function PlanDrawer({
     const low = lowestTankPct()
     const MESSAGES: Record<typeof action, { title: string; confirmLabel: string; body: React.ReactNode }> = {
       start: {
-        title: 'Start treatment?', confirmLabel: 'Start',
+        title: siblingActive ? 'Supersede current program?' : 'Start treatment?', confirmLabel: 'Start',
         body: <>Chemical injection begins at <strong>{well}</strong> and tank levels start depleting.
+          {siblingActive ? <><br/><span className="text-amber-700"><strong>{well}</strong> already has an active program — starting this one suspends it.</span></> : null}
           {low !== null && low <= 1 ? <><br/><span className="text-amber-700">A tank is at {low.toFixed(2)}% — it is effectively empty. Refill before starting.</span></> : null}</>,
       },
       pause: {
@@ -744,7 +753,8 @@ function PlanDrawer({
       },
     }
     const m = MESSAGES[action]
-    const ok = await dialogs.confirm({ title: m.title, confirmLabel: m.confirmLabel, danger: action === 'complete' || action === 'suspend', message: m.body })
+    const isDanger = action === 'complete' || action === 'suspend' || (action === 'start' && !!siblingActive)
+    const ok = await dialogs.confirm({ title: m.title, confirmLabel: m.confirmLabel, danger: isDanger, message: m.body })
     if (ok) transitionMutation.mutate(action)
   }
 
