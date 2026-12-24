@@ -3,6 +3,7 @@ package com.fecos.lab;
 import com.fecos.clients.ClientRepository;
 import com.fecos.leases.LeaseRepository;
 import com.fecos.programs.TreatmentPlanRepository;
+import com.fecos.programs.TreatmentPlanService;
 import com.fecos.programs.TreatmentPlanStatus;
 import com.fecos.common.RefNumberService;
 import com.fecos.users.UserRepository;
@@ -37,6 +38,7 @@ public class LabService {
     private final LeaseRepository leaseRepository;
     private final ClientRepository clientRepository;
     private final TreatmentPlanRepository treatmentPlanRepository;
+    private final TreatmentPlanService treatmentPlanService;
     private final RefNumberService refNumberService;
 
     public Page<LabSampleResponse> list(LabSampleStatus status, UUID wellId, SampleType sampleType,
@@ -168,6 +170,11 @@ public class LabService {
         LabResultEntity result = resultRepository.findBySampleIdAndIsDeletedFalse(sampleId)
                 .orElseThrow(() -> new IllegalStateException("Results must be entered before approval"));
 
+        // Idempotent: a result can only be approved/applied once.
+        if (result.getApprovalStatus() == ApprovalStatus.APPROVED) {
+            throw new IllegalStateException("This result has already been approved");
+        }
+
         result.setApprovalStatus(ApprovalStatus.APPROVED);
         result.setApprovedById(currentUserId());
         result.setApprovedAt(Instant.now());
@@ -176,14 +183,11 @@ public class LabService {
         resultRepository.save(result);
 
         if (req.isRequiresTreatmentChange() && sample.getWellId() != null) {
-            treatmentPlanRepository
-                    .findAllByTenantIdAndWellIdAndStatusAndIsDeletedFalse(
-                            tenantId, sample.getWellId(), TreatmentPlanStatus.ACTIVE)
-                    .forEach(plan -> {
-                        plan.setStatus(TreatmentPlanStatus.SUPERSEDED);
-                        plan.setSupersededAt(Instant.now());
-                        treatmentPlanRepository.save(plan);
-                    });
+            UUID recProductId = req.getRecProductId() != null ? req.getRecProductId() : result.getRecProductId();
+            java.math.BigDecimal recRate = req.getRecRate() != null ? req.getRecRate() : result.getRecRate();
+            boolean inPlace = req.getApplyMode() == LabApproveRequest.ApplyMode.IN_PLACE;
+            treatmentPlanService.applyLabRecommendation(
+                    sample.getWellId(), sampleId, recProductId, recRate, inPlace, req.getApprovalNotes());
         }
 
         return toResponse(sample, true);

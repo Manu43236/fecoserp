@@ -70,6 +70,129 @@ public class TreatmentPlanService {
         return toResponse(planRepository.save(p), false);
     }
 
+    /**
+     * Apply an approved lab recommendation to a well's treatment.
+     *
+     * <p>{@code inPlace}: update the matching active line's rate, log it to rate-change history, and
+     * re-baseline the tank — the program keeps running (the well is never left untreated).
+     *
+     * <p>Otherwise: clone the active program into a DRAFT replacement that carries its tanks/pumps and
+     * line items (with the recommended rate applied), then supersede the active one — nothing is stranded.
+     * Returns the id of the draft to open, or {@code null} for an in-place update.
+     */
+    @Transactional
+    public UUID applyLabRecommendation(UUID wellId, UUID labSampleId, UUID recProductId,
+                                       BigDecimal recRate, boolean inPlace, String reason) {
+        UUID tenantId = currentTenantId();
+        List<TreatmentPlanEntity> active = planRepository
+                .findAllByTenantIdAndWellIdAndStatusAndIsDeletedFalse(tenantId, wellId, TreatmentPlanStatus.ACTIVE);
+
+        if (inPlace) {
+            if (recProductId == null || recRate == null) {
+                throw new IllegalArgumentException("A recommended product and rate are required to update in place");
+            }
+            boolean matched = false;
+            for (TreatmentPlanEntity p : active) {
+                for (TreatmentPlanLineEntity line : lineRepository
+                        .findAllByProgramIdAndIsDeletedFalseOrderByCreatedAtAsc(p.getId())) {
+                    if (recProductId.equals(line.getProductId())) {
+                        matched = true;
+                        if (line.getRecRate().compareTo(recRate) != 0) {
+                            BigDecimal old = line.getRecRate();
+                            line.setRecRatePrevious(old);
+                            line.setRecRate(recRate);
+                            line.setRecRateUpdatedBy(currentUserId());
+                            line.setRecRateUpdatedAt(Instant.now());
+                            lineRepository.save(line);
+                            recordLabRateChange(tenantId, p, line, old, recRate, reason);
+                            if (line.getTankId() != null) tankService.logRateChangeWithLevel(line.getTankId(), recRate);
+                        }
+                    }
+                }
+            }
+            if (!matched) {
+                throw new IllegalArgumentException(
+                        "No active program line uses the recommended product; use Replace Program instead");
+            }
+            return null;
+        }
+
+        // Replacement DRAFT carrying the active program's lines + tanks.
+        TreatmentPlanEntity source = active.isEmpty() ? null : active.get(0);
+        TreatmentPlanEntity draft = new TreatmentPlanEntity();
+        draft.setTenantId(tenantId);
+        draft.setCreatedBy(currentUserId());
+        int seq = planRepository.maxRefSeq(tenantId) + 1;
+        draft.setRefSeq(seq);
+        draft.setRefNumber(refNumberService.next(tenantId, "TP", seq));
+        draft.setWellId(wellId);
+        draft.setStatus(TreatmentPlanStatus.DRAFT);
+        draft.setLabSampleId(labSampleId);
+        if (source != null) {
+            draft.setAccountRepId(source.getAccountRepId());
+            draft.setVisitSchedule(source.getVisitSchedule());
+        }
+        planRepository.save(draft);
+
+        boolean recCarried = false;
+        if (source != null) {
+            for (TreatmentPlanLineEntity src : lineRepository
+                    .findAllByProgramIdAndIsDeletedFalseOrderByCreatedAtAsc(source.getId())) {
+                boolean isRec = recProductId != null && recProductId.equals(src.getProductId());
+                TreatmentPlanLineEntity line = new TreatmentPlanLineEntity();
+                line.setTenantId(tenantId);
+                line.setCreatedBy(currentUserId());
+                line.setProgramId(draft.getId());
+                line.setProductId(src.getProductId());
+                line.setRecRate(isRec && recRate != null ? recRate : src.getRecRate());
+                line.setMethod(src.getMethod());
+                line.setSchedule(src.getSchedule());
+                line.setTankOwner(src.getTankOwner());
+                line.setTankId(src.getTankId());
+                line.setThirdPartyName(src.getThirdPartyName());
+                line.setThirdPartyCapacityGallons(src.getThirdPartyCapacityGallons());
+                line.setThirdPartySerial(src.getThirdPartySerial());
+                lineRepository.save(line);
+                if (isRec) recCarried = true;
+            }
+        }
+        // Recommended product wasn't already in the plan — add it (tank assigned later by the user).
+        if (!recCarried && recProductId != null && recRate != null) {
+            TreatmentPlanLineEntity line = new TreatmentPlanLineEntity();
+            line.setTenantId(tenantId);
+            line.setCreatedBy(currentUserId());
+            line.setProgramId(draft.getId());
+            line.setProductId(recProductId);
+            line.setRecRate(recRate);
+            line.setMethod(TreatmentPlanMethod.CONTINUOUS);
+            lineRepository.save(line);
+        }
+
+        active.forEach(p -> {
+            p.setStatus(TreatmentPlanStatus.SUPERSEDED);
+            p.setSupersededAt(Instant.now());
+            planRepository.save(p);
+        });
+        return draft.getId();
+    }
+
+    private void recordLabRateChange(UUID tenantId, TreatmentPlanEntity p, TreatmentPlanLineEntity line,
+                                     BigDecimal oldRate, BigDecimal newRate, String reason) {
+        RateChangeHistoryEntity h = new RateChangeHistoryEntity();
+        h.setTenantId(tenantId);
+        h.setProgramId(p.getId());
+        h.setPlanLineId(line.getId());
+        h.setWellId(p.getWellId());
+        h.setProductName(productRepository.findById(line.getProductId()).map(pr -> pr.getName()).orElse(null));
+        h.setOldRate(oldRate);
+        h.setNewRate(newRate);
+        h.setReason(reason != null ? reason : "Lab recommendation");
+        h.setChangedById(currentUserId());
+        h.setChangedByName(userRepository.findById(currentUserId()).map(u -> u.getFullName()).orElse(null));
+        h.setChangedAt(Instant.now());
+        rateChangeRepo.save(h);
+    }
+
     @Transactional
     public TreatmentPlanResponse update(UUID id, TreatmentPlanRequest req) {
         UUID tenantId = currentTenantId();

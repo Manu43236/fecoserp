@@ -104,6 +104,9 @@ export interface LabSamplePayload {
 export interface LabApprovePayload {
   requiresTreatmentChange: boolean
   approvalNotes?: string
+  applyMode?: 'IN_PLACE' | 'NEW_PROGRAM'
+  recProductId?: string | null
+  recRate?: number | null
 }
 
 export interface LabResultPayload {

@@ -64,25 +64,34 @@ function ApprovalDrawer({ sample, onClose, canApprove }: { sample: LabSampleReco
   const flags      = criticalFlags(r)
   const [notes, setNotes] = useState('')
 
-  async function approve(requiresTreatmentChange: boolean) {
-    if (requiresTreatmentChange && sample.activeTreatmentPlanId) {
+  async function approve(mode: 'NONE' | 'IN_PLACE' | 'NEW_PROGRAM') {
+    const recLine = r?.recProductName || r?.recRate != null
+      ? <>Lab recommends <strong>{r?.recProductName ?? 'a product'}</strong>{r?.recRate != null ? <> at <strong>{r.recRate} gal/day</strong></> : null}.</>
+      : null
+
+    if (mode === 'IN_PLACE') {
       const ok = await dialogs.confirm({
-        title: 'Supersede active program?',
+        title: 'Update treatment rate?',
+        confirmLabel: 'Update Rate',
+        message: <>Update the active program at <strong>{sample.wellName ?? 'this well'}</strong> to the recommended rate in place. Treatment keeps running — no interruption. {recLine}</>,
+      })
+      if (!ok) return
+    } else if (mode === 'NEW_PROGRAM') {
+      const ok = await dialogs.confirm({
+        title: 'Replace active program?',
         danger: true,
-        confirmLabel: 'Supersede & Continue',
-        message: (
-          <>
-            <strong>{sample.wellName ?? 'This well'}</strong> has an active treatment program. Approving with a treatment change
-            marks it superseded, and <strong>treatment stops</strong> until you create and start the new program.
-            {r?.recProductName || r?.recRate != null
-              ? <><br/>Lab recommends <strong>{r?.recProductName ?? 'a product'}</strong>{r?.recRate != null ? <> at <strong>{r.recRate} gal/day</strong></> : null}.</>
-              : null}
-          </>
-        ),
+        confirmLabel: 'Create Replacement',
+        message: <><strong>{sample.wellName ?? 'This well'}</strong>'s active program is superseded and a <strong>replacement draft</strong> is created carrying its tanks, pumps, and products at the recommended rate. <strong>Treatment pauses</strong> until you start the draft. {recLine}</>,
       })
       if (!ok) return
     }
-    mutation.mutate({ requiresTreatmentChange, approvalNotes: notes || undefined })
+    mutation.mutate({
+      requiresTreatmentChange: mode !== 'NONE',
+      approvalNotes: notes || undefined,
+      applyMode: mode === 'IN_PLACE' ? 'IN_PLACE' : mode === 'NEW_PROGRAM' ? 'NEW_PROGRAM' : undefined,
+      recProductId: r?.recProductId ?? undefined,
+      recRate: r?.recRate ?? undefined,
+    })
   }
 
   const mutation = useMutation({
@@ -237,20 +246,28 @@ function ApprovalDrawer({ sample, onClose, canApprove }: { sample: LabSampleReco
             rows={2}
             className="w-full px-3 py-2 text-xs rounded-lg border border-gray-200 outline-none focus:ring-2 focus:ring-red-100 resize-none transition"
           />
+          <button
+            onClick={() => approve('NONE')}
+            disabled={mutation.isPending}
+            className="w-full h-10 text-sm font-semibold rounded-lg border-2 transition disabled:opacity-60"
+            style={{ borderColor: 'var(--color-primary)', color: 'var(--color-primary)' }}>
+            Approve — No Changes
+          </button>
           <div className="flex gap-2">
             <button
-              onClick={() => approve(false)}
-              disabled={mutation.isPending}
-              className="flex-1 h-10 text-sm font-semibold rounded-lg border-2 transition disabled:opacity-60"
-              style={{ borderColor: 'var(--color-primary)', color: 'var(--color-primary)' }}>
-              Approve — No Changes
+              onClick={() => approve('IN_PLACE')}
+              disabled={mutation.isPending || !sample.activeTreatmentPlanId}
+              title={!sample.activeTreatmentPlanId ? 'No active program to update' : undefined}
+              className="flex-1 h-10 text-sm font-semibold text-white rounded-lg transition disabled:opacity-40"
+              style={{ backgroundColor: 'var(--color-primary)' }}>
+              Approve — Update Rate
             </button>
             <button
-              onClick={() => approve(true)}
+              onClick={() => approve('NEW_PROGRAM')}
               disabled={mutation.isPending}
-              className="flex-1 h-10 text-sm font-semibold text-white rounded-lg transition disabled:opacity-60"
-              style={{ backgroundColor: 'var(--color-primary)' }}>
-              Approve — Update Treatment
+              className="flex-1 h-10 text-sm font-semibold rounded-lg border-2 transition disabled:opacity-60"
+              style={{ borderColor: '#f59e0b', color: '#b45309' }}>
+              Approve — Replace Program
             </button>
           </div>
         </div>

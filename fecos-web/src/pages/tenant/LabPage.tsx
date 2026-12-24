@@ -11,6 +11,7 @@ import {
 import { wellsApi, type WellRecord } from '@/api/wells'
 import { usersApi, type UserRecord } from '@/api/users'
 import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
+import { productsApi } from '@/api/products'
 import { useDialogs } from '@/components/ui/DialogProvider'
 import { useAuthStore, hasAnyRole } from '@/store/authStore'
 import { useNavigate } from 'react-router-dom'
@@ -269,9 +270,16 @@ function ResultsPanel({ sample, onClose }: { sample: LabSampleRecord; onClose: (
   // Structured recommendation (P1-5)
   const [recSeverity, setRecSeverity]             = useState(existing?.recSeverity ?? '')
   const [recTreatmentType, setRecTreatmentType]   = useState(existing?.recTreatmentType ?? '')
+  const [recProductId, setRecProductId]           = useState(existing?.recProductId ?? '')
   const [recProductName, setRecProductName]       = useState(existing?.recProductName ?? '')
   const [recRate, setRecRate]                     = useState(existing?.recRate?.toString() ?? '')
   const [recNotes, setRecNotes]                   = useState(existing?.recNotes ?? '')
+
+  const { data: recProducts = [] } = useQuery({
+    queryKey: ['products-active'],
+    queryFn: () => productsApi.list({ isActive: true, size: 5000 }).then(r => r.data.data?.content ?? []),
+  })
+  const recProductOptions: DropdownOption[] = recProducts.map(p => ({ value: p.id, label: p.name }))
 
   const n = (v: string) => v !== '' ? parseFloat(v) : undefined
 
@@ -292,6 +300,11 @@ function ResultsPanel({ sample, onClose }: { sample: LabSampleRecord; onClose: (
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (recRate !== '') {
+      const rr = parseFloat(recRate)
+      if (!isFinite(rr) || rr <= 0) return toast.error('Recommended rate must be greater than 0')
+      if (rr > 1000) return toast.error('Recommended rate looks too high — double-check (gal/day)')
+    }
     mutation.mutate({
       calcium: n(calcium), magnesium: n(magnesium), sodium: n(sodium),
       chlorides: n(chlorides), sulfates: n(sulfates), bicarbonates: n(bicarbonates),
@@ -311,6 +324,7 @@ function ResultsPanel({ sample, onClose }: { sample: LabSampleRecord; onClose: (
       labTechNotes: labTechNotes || undefined,
       recSeverity: recSeverity || undefined,
       recTreatmentType: recTreatmentType || undefined,
+      recProductId: recProductId || undefined,
       recProductName: recProductName || undefined,
       recRate: n(recRate),
       recNotes: recNotes || undefined,
@@ -471,9 +485,11 @@ function ResultsPanel({ sample, onClose }: { sample: LabSampleRecord; onClose: (
                   <SearchableDropdown options={REC_TREATMENT_TYPE_OPTIONS} value={recTreatmentType}
                     onChange={v => setRecTreatmentType(v ?? '')} placeholder="Select…" showClear /></div>
                 <div className="space-y-1"><label className={lbl}>Recommended Product</label>
-                  <input value={recProductName} onChange={e => setRecProductName(e.target.value)} className={inp} placeholder="e.g. FC-3000" /></div>
+                  <SearchableDropdown options={recProductOptions} value={recProductId || null}
+                    onChange={v => { setRecProductId(v ?? ''); setRecProductName(recProducts.find(p => p.id === v)?.name ?? '') }}
+                    placeholder="Select product…" searchPlaceholder="Search products…" showClear /></div>
                 <div className="space-y-1"><label className={lbl}>Recommended Rate gal/day</label>
-                  <input type="number" step="any" value={recRate} onChange={e => setRecRate(e.target.value)} className={inp} placeholder="—" /></div>
+                  <input type="number" step="any" min="0" value={recRate} onChange={e => setRecRate(e.target.value)} className={inp} placeholder="—" /></div>
               </div>
               <div className="space-y-1"><label className={lbl}>Recommendation Notes</label>
                 <textarea value={recNotes} onChange={e => setRecNotes(e.target.value)} rows={2}
@@ -571,26 +587,34 @@ function LabReportDrawer({ sample, onClose, onEnterResults, onStartTesting }: {
       toast.error((e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Failed'),
   })
 
-  async function handleApprove(requiresTreatmentChange: boolean) {
-    // Superseding an active program stops treatment until a replacement is started — confirm first.
-    if (requiresTreatmentChange && s.activeTreatmentPlanId) {
+  async function handleApprove(mode: 'NONE' | 'IN_PLACE' | 'NEW_PROGRAM') {
+    const recLine = r?.recProductName || r?.recRate != null
+      ? <>Lab recommends <strong>{r?.recProductName ?? 'a product'}</strong>{r?.recRate != null ? <> at <strong>{r.recRate} gal/day</strong></> : null}.</>
+      : null
+
+    if (mode === 'IN_PLACE') {
       const ok = await dialogs.confirm({
-        title: 'Supersede active program?',
+        title: 'Update treatment rate?',
+        confirmLabel: 'Update Rate',
+        message: <>Update the active program at <strong>{s.wellName ?? 'this well'}</strong> to the recommended rate in place. Treatment keeps running — no interruption. {recLine}</>,
+      })
+      if (!ok) return
+    } else if (mode === 'NEW_PROGRAM') {
+      const ok = await dialogs.confirm({
+        title: 'Replace active program?',
         danger: true,
-        confirmLabel: 'Supersede & Continue',
-        message: (
-          <>
-            <strong>{s.wellName ?? 'This well'}</strong> has an active treatment program. Approving with a treatment change
-            marks it superseded, and <strong>treatment stops</strong> until you create and start the new program.
-            {r?.recProductName || r?.recRate != null
-              ? <><br/>Lab recommends <strong>{r?.recProductName ?? 'a product'}</strong>{r?.recRate != null ? <> at <strong>{r.recRate} gal/day</strong></> : null}.</>
-              : null}
-          </>
-        ),
+        confirmLabel: 'Create Replacement',
+        message: <><strong>{s.wellName ?? 'This well'}</strong>'s active program is superseded and a <strong>replacement draft</strong> is created carrying its tanks, pumps, and products at the recommended rate. <strong>Treatment pauses</strong> until you start the draft. {recLine}</>,
       })
       if (!ok) return
     }
-    approveMutation.mutate({ requiresTreatmentChange, approvalNotes: approvalNotes || undefined })
+    approveMutation.mutate({
+      requiresTreatmentChange: mode !== 'NONE',
+      approvalNotes: approvalNotes || undefined,
+      applyMode: mode === 'IN_PLACE' ? 'IN_PLACE' : mode === 'NEW_PROGRAM' ? 'NEW_PROGRAM' : undefined,
+      recProductId: r?.recProductId ?? undefined,
+      recRate: r?.recRate ?? undefined,
+    })
   }
 
   const row = (label: string, value: React.ReactNode, critical = false) => (
@@ -754,20 +778,28 @@ function LabReportDrawer({ sample, onClose, onEnterResults, onStartTesting }: {
                 rows={2}
                 className="w-full px-3 py-2 text-xs rounded-lg border border-gray-200 outline-none focus:ring-2 focus:ring-red-100 resize-none transition"
               />
+              <button
+                onClick={() => handleApprove('NONE')}
+                disabled={approveMutation.isPending}
+                className="w-full h-9 text-xs font-semibold rounded-lg border-2 transition disabled:opacity-60"
+                style={{ borderColor: 'var(--color-primary)', color: 'var(--color-primary)' }}>
+                Approve — No Changes
+              </button>
               <div className="flex gap-2">
                 <button
-                  onClick={() => handleApprove(false)}
-                  disabled={approveMutation.isPending}
-                  className="flex-1 h-9 text-xs font-semibold rounded-lg border-2 transition disabled:opacity-60"
-                  style={{ borderColor: 'var(--color-primary)', color: 'var(--color-primary)' }}>
-                  Approve — No Changes
+                  onClick={() => handleApprove('IN_PLACE')}
+                  disabled={approveMutation.isPending || !s.activeTreatmentPlanId}
+                  title={!s.activeTreatmentPlanId ? 'No active program to update' : undefined}
+                  className="flex-1 h-9 text-xs font-semibold text-white rounded-lg transition disabled:opacity-40"
+                  style={{ backgroundColor: 'var(--color-primary)' }}>
+                  Approve — Update Rate
                 </button>
                 <button
-                  onClick={() => handleApprove(true)}
+                  onClick={() => handleApprove('NEW_PROGRAM')}
                   disabled={approveMutation.isPending}
-                  className="flex-1 h-9 text-xs font-semibold text-white rounded-lg transition disabled:opacity-60"
-                  style={{ backgroundColor: 'var(--color-primary)' }}>
-                  Approve — Update Treatment
+                  className="flex-1 h-9 text-xs font-semibold rounded-lg border-2 transition disabled:opacity-60"
+                  style={{ borderColor: '#f59e0b', color: '#b45309' }}>
+                  Approve — Replace Program
                 </button>
               </div>
             </div>
