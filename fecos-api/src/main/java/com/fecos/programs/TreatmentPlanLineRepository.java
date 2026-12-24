@@ -34,6 +34,14 @@ public interface TreatmentPlanLineRepository extends JpaRepository<TreatmentPlan
     @org.springframework.data.jpa.repository.Query("""
         SELECT l FROM TreatmentPlanLineEntity l
         JOIN TreatmentPlanEntity p ON l.programId = p.id
+        WHERE l.tankId = :tankId AND l.isDeleted = false AND p.isDeleted = false
+        ORDER BY p.createdAt DESC
+        """)
+    List<TreatmentPlanLineEntity> findLinesByTankId(@org.springframework.data.repository.query.Param("tankId") UUID tankId);
+
+    @org.springframework.data.jpa.repository.Query("""
+        SELECT l FROM TreatmentPlanLineEntity l
+        JOIN TreatmentPlanEntity p ON l.programId = p.id
         WHERE p.tenantId = :tenantId
           AND p.wellId = :wellId
           AND l.productId = :productId

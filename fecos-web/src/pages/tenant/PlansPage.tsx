@@ -13,7 +13,8 @@ import { pumpsApi } from '@/api/pumps'
 import { wellsApi, type WellRecord } from '@/api/wells'
 import { leasesApi, type LeaseRecord } from '@/api/leases'
 import { productsApi } from '@/api/products'
-import { tanksApi, type TankRecord, type TankStatus, type TankEventPayload } from '@/api/tanks'
+import { tanksApi, type TankRecord, type TankStatus, type TankEventPayload, type TankDispositionType } from '@/api/tanks'
+import { warehousesApi } from '@/api/warehouses'
 import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
 import { useDialogs } from '@/components/ui/DialogProvider'
 import { TankFormPanel } from './TanksPage'
@@ -447,6 +448,146 @@ function PlanFormPanel({
   )
 }
 
+// ── Tank-removal leftover-chemical disposition panel ───────────────────────────
+const DISPOSITIONS: { value: TankDispositionType; label: string; hint: string }[] = [
+  { value: 'RETURN_TO_WAREHOUSE', label: 'Return to warehouse', hint: 'Adds the leftover back to a warehouse as stock.' },
+  { value: 'TRANSFER_TO_TANK',    label: 'Transfer to another tank', hint: 'Refills another tank with the leftover.' },
+  { value: 'CLIENT_HANDOVER',     label: 'Client handover', hint: 'Left with the client; records their acknowledgement.' },
+  { value: 'BATCH_INTO_WELL',     label: 'Pump into well (batch)', hint: 'Injected into the well as a batch before removal.' },
+  { value: 'SCRAP',               label: 'Scrap / dispose', hint: 'Disposed of; a reason is required.' },
+]
+
+const dispositionLabel = (t: TankDispositionType): string =>
+  DISPOSITIONS.find(d => d.value === t)?.label ?? t
+
+function TankRemovalPanel({ tank, otherTanks, onClose, onConfirm, pending }: {
+  tank: TankRecord
+  otherTanks: TankRecord[]
+  onClose: () => void
+  onConfirm: (d: Pick<TankEventPayload, 'dispositionType' | 'dispositionQty' | 'dispositionTargetId' | 'dispositionReason' | 'dispositionAck'>) => void
+  pending: boolean
+}) {
+  const leftover = Math.round((tank.calculatedLevelGallons ?? 0) * 100) / 100
+  const [type, setType] = useState<TankDispositionType | ''>('')
+  const [qty, setQty] = useState(String(leftover))
+  const [targetId, setTargetId] = useState('')
+  const [reason, setReason] = useState('')
+  const [ack, setAck] = useState(false)
+
+  const { data: warehouses = [] } = useQuery({
+    queryKey: ['warehouses-active'],
+    queryFn: () => warehousesApi.listActive().then(r => r.data.data ?? []),
+    enabled: type === 'RETURN_TO_WAREHOUSE',
+  })
+
+  const warehouseOptions: DropdownOption[] = warehouses.map(w => ({ value: w.id, label: w.name }))
+  const tankOptions: DropdownOption[] = otherTanks.map(t => ({
+    value: t.id,
+    label: [t.refNumber, t.serialNumber ?? `Tank (${t.capacityGallons} gal)`].filter(Boolean).join(' · '),
+  }))
+
+  function submit() {
+    if (!type) return toast.error('Choose what happens to the leftover chemical')
+    const q = parseFloat(qty)
+    if (!isFinite(q) || q <= 0) return toast.error('Quantity must be greater than 0')
+    if (q > leftover) return toast.error(`Quantity cannot exceed the ${leftover} gal left in the tank`)
+    if (type === 'RETURN_TO_WAREHOUSE' && !targetId) return toast.error('Select a warehouse')
+    if (type === 'TRANSFER_TO_TANK' && !targetId) return toast.error('Select a tank to transfer to')
+    if (type === 'CLIENT_HANDOVER' && !ack) return toast.error('Confirm the client acknowledgement')
+    if (type === 'SCRAP' && !reason.trim()) return toast.error('A reason is required to scrap')
+    onConfirm({
+      dispositionType: type,
+      dispositionQty: q,
+      dispositionTargetId: (type === 'RETURN_TO_WAREHOUSE' || type === 'TRANSFER_TO_TANK') ? targetId : null,
+      dispositionReason: type === 'SCRAP' ? reason.trim() : null,
+      dispositionAck: type === 'CLIENT_HANDOVER' ? ack : null,
+    })
+  }
+
+  return (
+    <div className="fixed inset-0 z-[60] flex justify-end">
+      <div className="absolute inset-0 bg-black/30" />
+      <div className="relative bg-white w-full md:w-[440px] h-full shadow-2xl flex flex-col">
+        <div className="px-5 pt-4 pb-3 border-b border-gray-100 shrink-0 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-gray-900">Remove tank — account for chemical</h2>
+            <p className="text-xs text-gray-400 mt-0.5">
+              {tank.serialNumber ?? 'Tank'} still holds <strong>{tank.calculatedLevelPct.toFixed(2)}%</strong> (~{leftover.toLocaleString()} gal)
+            </p>
+          </div>
+          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-gray-600 rounded-md hover:bg-gray-100 transition-colors">
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto min-h-0 px-5 py-5 space-y-4">
+          <div className="space-y-2">
+            {DISPOSITIONS.map(d => (
+              <button key={d.value} type="button" onClick={() => { setType(d.value); setTargetId('') }}
+                className={`w-full text-left px-3 py-2.5 rounded-lg border transition-colors ${type === d.value ? 'border-transparent ring-2' : 'border-gray-200 hover:bg-gray-50'}`}
+                style={type === d.value ? { ['--tw-ring-color' as string]: 'var(--color-primary)' } : undefined}>
+                <p className="text-sm font-medium text-gray-800">{d.label}</p>
+                <p className="text-[11px] text-gray-400 mt-0.5">{d.hint}</p>
+              </button>
+            ))}
+          </div>
+
+          {type && (
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Quantity (gallons)</label>
+              <input type="number" min="0.01" step="0.01" max={leftover} value={qty}
+                onChange={e => setQty(e.target.value)}
+                className="w-full h-9 px-3 text-sm rounded-lg border border-gray-200 outline-none transition focus:ring-2" />
+            </div>
+          )}
+
+          {type === 'RETURN_TO_WAREHOUSE' && (
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Warehouse</label>
+              <SearchableDropdown value={targetId || null} onChange={v => setTargetId(v ?? '')} options={warehouseOptions} placeholder="Select warehouse…" showClear={false} />
+            </div>
+          )}
+
+          {type === 'TRANSFER_TO_TANK' && (
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Transfer to tank</label>
+              <SearchableDropdown value={targetId || null} onChange={v => setTargetId(v ?? '')} options={tankOptions} placeholder="Select tank…" showClear={false} />
+            </div>
+          )}
+
+          {type === 'CLIENT_HANDOVER' && (
+            <label className="flex items-center gap-2 text-sm text-gray-700">
+              <input type="checkbox" checked={ack} onChange={e => setAck(e.target.checked)} />
+              Client acknowledged receipt of the leftover chemical
+            </label>
+          )}
+
+          {type === 'SCRAP' && (
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Reason</label>
+              <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2}
+                placeholder="Why is this chemical being scrapped?"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 outline-none transition focus:ring-2 resize-none" />
+            </div>
+          )}
+        </div>
+
+        <div className="px-5 py-4 flex gap-3 shrink-0 border-t border-gray-100">
+          <button type="button" onClick={onClose}
+            className="flex-1 h-10 text-sm font-medium rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors">
+            Cancel
+          </button>
+          <button type="button" onClick={submit} disabled={pending}
+            className="flex-1 h-10 text-sm font-semibold text-white rounded-lg transition disabled:opacity-60"
+            style={{ backgroundColor: 'var(--color-primary)' }}>
+            {pending ? 'Removing…' : 'Record & Remove Tank'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ── Detail drawer ─────────────────────────────────────────────────────────────
 function PlanDrawer({
   plan, onClose, onEdit, canEdit, canDelete,
@@ -461,6 +602,7 @@ function PlanDrawer({
   const dialogs = useDialogs()
   const [showLineForm, setShowLineForm] = useState(false)
   const [showTankCreate, setShowTankCreate] = useState(false)
+  const [removalTank, setRemovalTank] = useState<TankRecord | null>(null)
   const [editingLine, setEditingLine] = useState<PlanLineRecord | null>(null)
   const [deployPumpLine, setDeployPumpLine] = useState<PlanLineRecord | null>(null)
   const [selectedPumpId, setSelectedPumpId] = useState('')
@@ -577,15 +719,13 @@ function PlanDrawer({
 
   async function handleMarkRemoved(tankId: string) {
     const t = tankMap.get(tankId)
-    const leftover = t && t.calculatedLevelPct > 0
+    // Leftover chemical: open the disposition panel and account for it before removal.
+    if (t && t.calculatedLevelPct > 0) { setRemovalTank(t); return }
     const ok = await dialogs.confirm({
       title: 'Remove tank from well?',
       danger: true,
       confirmLabel: 'Remove Tank',
-      message: leftover ? (
-        <>This tank still holds <strong>{t!.calculatedLevelPct.toFixed(2)}%</strong> (~{Math.round(t!.calculatedLevelGallons ?? 0).toLocaleString()} gal) of chemical.
-          Removing it from the well unlinks it; record where the leftover chemical goes in tank history afterwards.</>
-      ) : <>This unlinks the tank from the well and stops it from this program.</>,
+      message: <>This unlinks the tank from the well and stops it from this program.</>,
     })
     if (ok) tankEventMutation.mutate({ tankId, data: { eventType: 'REMOVED', eventAt: new Date().toISOString() } })
   }
@@ -1307,6 +1447,13 @@ function PlanDrawer({
                                 </span>
                                 {e.amountGallons != null && e.eventType !== 'PAUSED' && <span className="text-xs text-gray-500"> · {e.amountGallons.toLocaleString()} gal</span>}
                                 {e.levelPct != null && <span className="text-xs text-gray-500"> · {e.levelPct}%</span>}
+                                {e.dispositionType && (
+                                  <p className="text-[11px] text-gray-500 mt-0.5">
+                                    {dispositionLabel(e.dispositionType)}
+                                    {e.dispositionQty != null ? ` · ${e.dispositionQty.toLocaleString()} gal` : ''}
+                                    {e.dispositionReason ? ` · ${e.dispositionReason}` : ''}
+                                  </p>
+                                )}
                               </div>
                               <p className="text-[10px] text-gray-400 shrink-0">
                                 {new Date(e.eventAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
@@ -1576,6 +1723,20 @@ function PlanDrawer({
       onClose={() => setShowTankCreate(false)}
       onCreated={t => { setValue('tankId', t.id); qc.invalidateQueries({ queryKey: ['tanks-all'] }) }}
     />
+
+    {/* Leftover-chemical accountability when removing a tank with level > 0 */}
+    {removalTank && (
+      <TankRemovalPanel
+        tank={removalTank}
+        otherTanks={tanks.filter(t => t.id !== removalTank.id && (t.status === 'AVAILABLE' || t.status === 'INSTALLED'))}
+        onClose={() => setRemovalTank(null)}
+        pending={tankEventMutation.isPending}
+        onConfirm={d => tankEventMutation.mutate(
+          { tankId: removalTank.id, data: { eventType: 'REMOVED', eventAt: new Date().toISOString(), ...d } },
+          { onSuccess: () => setRemovalTank(null) },
+        )}
+      />
+    )}
     </>
   )
 }

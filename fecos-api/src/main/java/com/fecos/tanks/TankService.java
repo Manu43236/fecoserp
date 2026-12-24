@@ -1,6 +1,10 @@
 package com.fecos.tanks;
 
 import com.fecos.common.RefNumberService;
+import com.fecos.inventory.InventoryService;
+import com.fecos.inventory.InventoryTransactionRequest;
+import com.fecos.inventory.InventoryTransactionType;
+import com.fecos.programs.TreatmentPlanLineEntity;
 import com.fecos.programs.TreatmentPlanLineRepository;
 import com.fecos.users.UserRepository;
 import com.fecos.wells.WellRepository;
@@ -34,6 +38,7 @@ public class TankService {
     private final UserRepository userRepository;
     private final RefNumberService refNumberService;
     private final TreatmentPlanLineRepository planLineRepository;
+    private final InventoryService inventoryService;
 
     public Page<TankResponse> list(TankStatus status, TankOwner owner, String search, int page, int size) {
         UUID tenantId = currentTenantId();
@@ -198,6 +203,7 @@ public class TankService {
         }
 
         if (req.getEventType() == TankEventType.REMOVED) {
+            handleRemovalDisposition(tank, req, event);
             tank.setStatus(TankStatus.CLEANING);
             tank.setRemovedAt(req.getEventAt());
             tankRepository.save(tank);
@@ -205,6 +211,93 @@ public class TankService {
 
         eventRepository.save(event);
         return toResponse(tank, true);
+    }
+
+    /**
+     * Account for leftover chemical when a tank is removed with level > 0. Blocks removal until a
+     * disposition is chosen, applies its side effect (stock receipt, transfer, batch, handover, scrap),
+     * and stamps the disposition onto the REMOVED event for audit.
+     */
+    private void handleRemovalDisposition(TankEntity tank, TankEventRequest req, TankEventEntity event) {
+        BigDecimal levelPct = calculateCurrentLevel(tank.getId(), tank.getCapacityGallons());
+        BigDecimal leftover = levelPct.multiply(tank.getCapacityGallons())
+                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+        if (leftover.compareTo(BigDecimal.ZERO) <= 0) return; // empty tank — nothing to account for
+
+        TankDispositionType type = req.getDispositionType();
+        if (type == null) {
+            throw new IllegalArgumentException(
+                    "This tank still holds " + leftover.toPlainString()
+                    + " gal of chemical. Choose what happens to it before removing the tank.");
+        }
+
+        BigDecimal qty = req.getDispositionQty() != null ? req.getDispositionQty() : leftover;
+        if (qty.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Disposition quantity must be greater than 0");
+        }
+        if (qty.compareTo(leftover) > 0) {
+            throw new IllegalArgumentException(
+                    "Disposition quantity (" + qty.toPlainString() + " gal) exceeds leftover chemical ("
+                    + leftover.toPlainString() + " gal)");
+        }
+
+        switch (type) {
+            case RETURN_TO_WAREHOUSE -> {
+                if (req.getDispositionTargetId() == null) {
+                    throw new IllegalArgumentException("Select a warehouse to return the chemical to");
+                }
+                UUID productId = planLineRepository.findLinesByTankId(tank.getId()).stream()
+                        .map(TreatmentPlanLineEntity::getProductId)
+                        .findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Cannot determine the product in this tank; use another disposition"));
+                InventoryTransactionRequest tx = new InventoryTransactionRequest();
+                tx.setWarehouseId(req.getDispositionTargetId());
+                tx.setProductId(productId);
+                tx.setType(InventoryTransactionType.RECEIPT);
+                tx.setQuantity(qty);
+                tx.setTransactionDate(req.getEventAt().atZone(java.time.ZoneOffset.UTC).toLocalDate());
+                tx.setNotes("Leftover chemical returned from tank "
+                        + (tank.getSerialNumber() != null ? tank.getSerialNumber() : tank.getRefNumber()));
+                inventoryService.record(tx);
+            }
+            case TRANSFER_TO_TANK -> {
+                if (req.getDispositionTargetId() == null) {
+                    throw new IllegalArgumentException("Select a tank to transfer the chemical to");
+                }
+                if (req.getDispositionTargetId().equals(tank.getId())) {
+                    throw new IllegalArgumentException("Cannot transfer a tank's chemical into itself");
+                }
+                BigDecimal targetRoom = remainingCapacityGallons(req.getDispositionTargetId());
+                if (qty.compareTo(targetRoom) > 0) {
+                    throw new IllegalArgumentException(
+                            "Target tank can only accept " + targetRoom.toPlainString()
+                            + " gal; reduce the quantity or choose another disposition");
+                }
+                TankEventRequest refill = new TankEventRequest();
+                refill.setEventType(TankEventType.REFILLED);
+                refill.setAmountGallons(qty);
+                refill.setEventAt(req.getEventAt());
+                logEvent(req.getDispositionTargetId(), refill); // capacity-checks the target
+            }
+            case CLIENT_HANDOVER -> {
+                if (!Boolean.TRUE.equals(req.getDispositionAck())) {
+                    throw new IllegalArgumentException("Record the client's acknowledgement before handover");
+                }
+            }
+            case SCRAP -> {
+                if (req.getDispositionReason() == null || req.getDispositionReason().isBlank()) {
+                    throw new IllegalArgumentException("A reason is required to scrap leftover chemical");
+                }
+            }
+            case BATCH_INTO_WELL -> { /* pumped into the well; recorded on the event, no stock change */ }
+        }
+
+        event.setDispositionType(type);
+        event.setDispositionQty(qty);
+        event.setDispositionTargetId(req.getDispositionTargetId());
+        event.setDispositionReason(req.getDispositionReason());
+        event.setDispositionAck(req.getDispositionAck());
     }
 
     public BigDecimal getCalculatedLevel(UUID tankId) {
@@ -387,7 +480,8 @@ public class TankService {
                         return new TankResponse.TankEventResponse(
                                 e.getId(), e.getEventType(), e.getAmountGallons(),
                                 e.getRecRate(), e.getLevelPct(), performedByName,
-                                e.getEventAt(), e.getCreatedAt());
+                                e.getEventAt(), e.getCreatedAt(),
+                                e.getDispositionType(), e.getDispositionQty(), e.getDispositionReason());
                     }).toList();
         }
 

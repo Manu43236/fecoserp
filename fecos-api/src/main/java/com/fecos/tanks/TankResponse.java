@@ -35,6 +35,9 @@ public record TankResponse(
             BigDecimal levelPct,
             String performedByName,
             Instant eventAt,
-            Instant createdAt
+            Instant createdAt,
+            TankDispositionType dispositionType,
+            BigDecimal dispositionQty,
+            String dispositionReason
     ) {}
 }

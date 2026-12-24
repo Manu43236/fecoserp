@@ -5,6 +5,9 @@ export type TankStatus = 'AVAILABLE' | 'ASSIGNED' | 'INSTALLED' | 'CLEANING'
 export type TankOwner = 'OWN' | 'THIRD_PARTY'
 export type TankEventType = 'INSTALLED' | 'FILLED' | 'RATE_CHANGED' | 'REFILLED' | 'REMOVED' | 'EMPTIED' | 'PAUSED' | 'RESUMED'
 
+export type TankDispositionType =
+  'RETURN_TO_WAREHOUSE' | 'TRANSFER_TO_TANK' | 'CLIENT_HANDOVER' | 'BATCH_INTO_WELL' | 'SCRAP'
+
 export interface TankEventRecord {
   id: string
   eventType: TankEventType
@@ -14,6 +17,9 @@ export interface TankEventRecord {
   performedByName: string | null
   eventAt: string
   createdAt: string
+  dispositionType: TankDispositionType | null
+  dispositionQty: number | null
+  dispositionReason: string | null
 }
 
 export interface TankRecord {
@@ -56,6 +62,11 @@ export interface TankEventPayload {
   recRate?: number | null
   levelPct?: number | null
   eventAt: string
+  dispositionType?: TankDispositionType | null
+  dispositionQty?: number | null
+  dispositionTargetId?: string | null
+  dispositionReason?: string | null
+  dispositionAck?: boolean | null
 }
 
 export const tanksApi = {

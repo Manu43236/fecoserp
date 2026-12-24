@@ -45,6 +45,23 @@ public class TankEventEntity {
     @Column(name = "event_at", nullable = false)
     private Instant eventAt;
 
+    // Leftover-chemical disposition, set only on a REMOVED event when level > 0.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "disposition_type", length = 30)
+    private TankDispositionType dispositionType;
+
+    @Column(name = "disposition_qty", precision = 10, scale = 2)
+    private BigDecimal dispositionQty;
+
+    @Column(name = "disposition_target_id")
+    private UUID dispositionTargetId;
+
+    @Column(name = "disposition_reason")
+    private String dispositionReason;
+
+    @Column(name = "disposition_ack")
+    private Boolean dispositionAck;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false, nullable = false)
     private Instant createdAt;
