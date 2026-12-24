@@ -33,13 +33,14 @@ class TankServiceLevelTest {
     @Mock com.fecos.users.UserRepository userRepository;
     @Mock com.fecos.common.RefNumberService refNumberService;
     @Mock com.fecos.programs.TreatmentPlanLineRepository planLineRepository;
+    @Mock com.fecos.inventory.InventoryService inventoryService;
 
     private static final UUID TANK = UUID.randomUUID();
 
     private TankService service() {
         return new TankService(tankRepository, eventRepository, wellRepository,
                 leaseRepository, clientRepository, userRepository, refNumberService,
-                planLineRepository);
+                planLineRepository, inventoryService);
     }
 
     private TankEventEntity event(TankEventType type, BigDecimal level, BigDecimal rate, Instant at) {

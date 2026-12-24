@@ -4,6 +4,7 @@ import com.fecos.clients.ClientRepository;
 import com.fecos.common.RefNumberService;
 import com.fecos.leases.LeaseRepository;
 import com.fecos.programs.TreatmentPlanRepository;
+import com.fecos.programs.TreatmentPlanService;
 import com.fecos.users.UserRepository;
 import com.fecos.wells.WellRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -33,12 +34,13 @@ class LabServiceTest {
     @Mock LeaseRepository leaseRepository;
     @Mock ClientRepository clientRepository;
     @Mock TreatmentPlanRepository treatmentPlanRepository;
+    @Mock TreatmentPlanService treatmentPlanService;
     @Mock RefNumberService refNumberService;
 
     private LabService service() {
         return new LabService(sampleRepository, resultRepository, userRepository,
                 wellRepository, leaseRepository, clientRepository, treatmentPlanRepository,
-                refNumberService);
+                treatmentPlanService, refNumberService);
     }
 
     @Test
