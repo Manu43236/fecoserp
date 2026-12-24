@@ -507,12 +507,23 @@ function PlanDrawer({
     queryFn: () => plansApi.history(plan.id).then(r => r.data.data ?? []),
     enabled: !!historyLineId,
   })
+  // Show every tank. Non-available ones are greyed with the reason rather than hidden,
+  // so a user with more programs than tanks can see why a tank is unavailable.
   const tankOptions: DropdownOption[] = tanks
-    .filter(t => t.status === 'AVAILABLE' || t.id === editingLine?.tankId)
     .map(t => {
       const base = [t.refNumber, t.serialNumber ?? `Tank (${t.capacityGallons} gal)`].filter(Boolean).join(' · ')
       const ownerLabel = t.owner === 'THIRD_PARTY' ? (t.thirdPartyName ?? t.ownerClientName) : null
-      return { value: t.id, label: ownerLabel ? `${base} — ${ownerLabel}` : base }
+      const selectable = t.status === 'AVAILABLE' || t.id === editingLine?.tankId
+      const reason = t.status === 'INSTALLED' ? `Installed at ${t.wellName ?? 'a well'}`
+        : t.status === 'ASSIGNED' ? `Assigned to ${t.wellName ?? 'a program'}`
+        : t.status === 'CLEANING' ? 'In cleaning'
+        : undefined
+      return {
+        value: t.id,
+        label: ownerLabel ? `${base} — ${ownerLabel}` : base,
+        disabled: !selectable,
+        meta: selectable ? undefined : reason,
+      }
     })
 
   const { data: inShopPumps = [] } = useQuery({

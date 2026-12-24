@@ -4,8 +4,9 @@ import { Search, ChevronDown, Check } from 'lucide-react'
 export interface DropdownOption {
   value: string
   label: string
-  dot?: string   // optional Tailwind bg-* class for a colored indicator
-  meta?: string  // optional secondary text (count, subtitle, etc.)
+  dot?: string       // optional Tailwind bg-* class for a colored indicator
+  meta?: string      // optional secondary text (count, subtitle, etc.)
+  disabled?: boolean // render greyed and non-selectable (use meta for the reason)
 }
 
 interface Props {
@@ -89,13 +90,14 @@ export function SearchableDropdown({
             {filtered.map(o => (
               <button
                 key={o.value}
-                onClick={() => { onChange(o.value); setOpen(false) }}
-                className={`w-full flex items-center justify-between px-3 py-2 text-xs hover:bg-gray-50 transition-colors ${value === o.value ? 'font-semibold text-gray-900' : 'text-gray-600'}`}
+                disabled={o.disabled}
+                onClick={() => { if (!o.disabled) { onChange(o.value); setOpen(false) } }}
+                className={`w-full flex items-center justify-between px-3 py-2 text-xs transition-colors ${o.disabled ? 'text-gray-300 cursor-not-allowed' : `hover:bg-gray-50 ${value === o.value ? 'font-semibold text-gray-900' : 'text-gray-600'}`}`}
               >
                 <span className="flex items-center gap-2 min-w-0">
                   {o.dot && <span className={`w-2 h-2 rounded-full shrink-0 ${o.dot}`} />}
                   <span className="truncate">{o.label}</span>
-                  {o.meta && <span className="text-gray-400 text-[10px] shrink-0">{o.meta}</span>}
+                  {o.meta && <span className={`text-[10px] shrink-0 ${o.disabled ? 'text-gray-400' : 'text-gray-400'}`}>{o.meta}</span>}
                 </span>
                 {value === o.value && (
                   <Check size={12} className={o.dot ? o.dot.replace('bg-', 'text-') : 'text-gray-700'} />
