@@ -76,7 +76,7 @@ public class LabController {
     }
 
     @GetMapping("/pending-approvals")
-    @PreAuthorize("hasAnyRole('ADMIN','ACCOUNT_REP')")
+    @PreAuthorize("hasAnyRole('ADMIN','ACCOUNT_REP','MANAGER')")  // MANAGER is view-only (no /approve)
     public ResponseEntity<ApiResponse<Page<LabSampleResponse>>> pendingApprovals(
             @RequestParam(defaultValue = "0")  int page,
             @RequestParam(defaultValue = "20") int size) {
@@ -85,7 +85,7 @@ public class LabController {
     }
 
     @GetMapping("/reviewed-approvals")
-    @PreAuthorize("hasAnyRole('ADMIN','ACCOUNT_REP')")
+    @PreAuthorize("hasAnyRole('ADMIN','ACCOUNT_REP','MANAGER')")  // MANAGER is view-only (no /approve)
     public ResponseEntity<ApiResponse<Page<LabSampleResponse>>> reviewedApprovals(
             @RequestParam(defaultValue = "0")   int page,
             @RequestParam(defaultValue = "200") int size) {

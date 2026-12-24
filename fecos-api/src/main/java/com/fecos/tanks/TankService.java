@@ -35,10 +35,11 @@ public class TankService {
     private final RefNumberService refNumberService;
     private final TreatmentPlanLineRepository planLineRepository;
 
-    public Page<TankResponse> list(TankStatus status, TankOwner owner, int page, int size) {
+    public Page<TankResponse> list(TankStatus status, TankOwner owner, String search, int page, int size) {
         UUID tenantId = currentTenantId();
         Pageable pageable = PageRequest.of(page, size);
-        return tankRepository.search(tenantId, status, owner, pageable)
+        String q = (search == null || search.isBlank()) ? null : search.trim();
+        return tankRepository.search(tenantId, status, owner, q, pageable)
                 .map(t -> toResponse(t, false));
     }
 

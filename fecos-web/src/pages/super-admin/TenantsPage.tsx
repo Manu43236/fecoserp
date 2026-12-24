@@ -62,7 +62,12 @@ function TenantDialog({ open, onClose, tenant }: { open: boolean; onClose: () =>
 
   const mutation = useMutation({
     mutationFn: (data: FormData) => {
-      const payload: CreateTenantPayload = data
+      const payload: CreateTenantPayload = {
+        ...data,
+        adminFullName:     data.adminFullName     ?? '',
+        adminMobileNumber: data.adminMobileNumber ?? '',
+        adminPin:          data.adminPin          ?? '',
+      }
       return isEdit ? saApi.updateTenant(tenant!.id, payload) : saApi.createTenant(payload)
     },
     onSuccess: () => {
@@ -94,7 +99,7 @@ function TenantDialog({ open, onClose, tenant }: { open: boolean; onClose: () =>
   function SubdomainField({ disabled }: { disabled: boolean }) {
     const value = useWatch({ control, name: 'subdomain' })
     const [status, setStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle')
-    const timer = useRef<ReturnType<typeof setTimeout>>()
+    const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
     useEffect(() => {
       if (disabled || !value || value.length < 3 || !/^[a-z0-9-]+$/.test(value)) { setStatus('idle'); return }

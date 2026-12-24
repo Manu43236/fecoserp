@@ -19,10 +19,13 @@ public interface TankRepository extends JpaRepository<TankEntity, UUID> {
     @Query("SELECT t FROM TankEntity t WHERE t.tenantId = :tenantId AND t.isDeleted = false "
             + "AND (:status IS NULL OR t.status = :status) "
             + "AND (:owner IS NULL OR t.owner = :owner) "
+            + "AND (:search IS NULL OR LOWER(t.serialNumber) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "     OR LOWER(t.refNumber) LIKE LOWER(CONCAT('%', :search, '%'))) "
             + "ORDER BY t.createdAt DESC")
     Page<TankEntity> search(@Param("tenantId") UUID tenantId,
                             @Param("status") TankStatus status,
                             @Param("owner") TankOwner owner,
+                            @Param("search") String search,
                             Pageable pageable);
 
     List<TankEntity> findAllByTenantIdAndWellIdAndIsDeletedFalse(UUID tenantId, UUID wellId);

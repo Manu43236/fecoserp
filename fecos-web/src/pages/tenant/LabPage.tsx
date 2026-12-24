@@ -541,7 +541,7 @@ function LabReportDrawer({ sample, onClose, onEnterResults, onStartTesting }: {
 
   const approveMutation = useMutation({
     mutationFn: (data: LabApprovePayload) => labApi.approve(sample.id, data),
-    onSuccess: (res, variables) => {
+    onSuccess: (_res, variables) => {
       qc.invalidateQueries({ queryKey: ['lab'] })
       qc.invalidateQueries({ queryKey: ['lab-sample', sample.id] })
       qc.invalidateQueries({ queryKey: ['plans'] })

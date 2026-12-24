@@ -5,13 +5,14 @@ import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import toast from 'react-hot-toast'
 import {
-  Plus, Search, Pencil, Trash2, KeyRound, Power,
-  Monitor, Smartphone, ChevronRight, ChevronLeft, X, Mail, Phone, Lock, Eye, EyeOff, Users, MapPin, Building2,
+  Plus, Pencil, Trash2, KeyRound, Power,
+  Monitor, Smartphone, ChevronRight, X, Mail, Phone, Lock, Eye, EyeOff, Users, MapPin, Building2,
 } from 'lucide-react'
 import { usersApi, type UserRecord, type CreateUserPayload, type UpdateUserPayload } from '@/api/users'
 import { yardsApi } from '@/api/yards'
 import { coverageApi, type CoverageSelection } from '@/api/coverage'
 import { RoleFilterDropdown, ROLES, roleMap, RoleBadges, sortRoles, isMobileRole } from '@/components/ui/RoleFilterDropdown'
+import { ListShell, ListPager, SearchInput, EmptyState } from '@/components/ui'
 import { RoleMultiSelect } from '@/components/ui/RoleMultiSelect'
 import { YardMultiSelect } from '@/components/ui/YardMultiSelect'
 import { CoverageEditor } from '@/components/users/CoverageEditor'
@@ -611,23 +612,38 @@ export function UsersPage() {
     if (confirm(`Remove ${u.fullName}?`)) deleteMutation.mutate(u.id)
   }
 
+  const hasFilters = !!(search || roleFilter)
+  function resetFilters() { setSearch(''); setRoleFilter(null); setPage(0) }
+
   return (
-    <div className="p-6 space-y-5">
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">Team</h1>
-          <p className="text-sm text-gray-400 mt-0.5">Manage users and their access</p>
-        </div>
+    <ListShell
+      title="Team"
+      subtitle="Manage users and their access"
+      actions={
         <button onClick={openCreate}
           className="flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white rounded-xl shadow-sm hover:opacity-90 transition-opacity"
           style={{ backgroundColor: 'var(--color-primary)' }}>
           <Plus size={15} strokeWidth={2.5} /> Add User
         </button>
-      </div>
-
+      }
+      filters={<>
+        <SearchInput value={search} onChange={setSearch} placeholder="Search by name, mobile or email…" className="w-72" />
+        <RoleFilterDropdown
+          value={roleFilter}
+          onChange={setRoleFilter}
+          counts={Object.fromEntries(ROLES.map(r => [r.value, users.filter(u => u.roles.includes(r.value)).length]))}
+        />
+        {hasFilters && (
+          <button onClick={resetFilters} className="text-xs font-medium text-gray-500 hover:text-gray-700 px-2 py-1 transition-colors">
+            Clear
+          </button>
+        )}
+      </>}
+      topPager={<ListPager compact page={page} totalPages={totalPages} total={filtered.length} onChange={setPage} />}
+      bottomPager={<ListPager page={page} totalPages={totalPages} total={filtered.length} onChange={setPage} />}
+    >
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-3 gap-3 mb-5">
         {[
           { label: 'Total Members', value: total,  sub: 'all roles' },
           { label: 'Active',        value: active, sub: 'can sign in',  color: 'text-emerald-600' },
@@ -639,24 +655,6 @@ export function UsersPage() {
             <p className="text-[11px] text-gray-400 mt-0.5">{sub}</p>
           </div>
         ))}
-      </div>
-
-      {/* Search + Filter bar */}
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Search by name, mobile or email…"
-            className="w-full h-9 pl-9 pr-3 text-sm border border-gray-200 rounded-lg outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-50 bg-white"
-          />
-        </div>
-        <RoleFilterDropdown
-          value={roleFilter}
-          onChange={setRoleFilter}
-          counts={Object.fromEntries(ROLES.map(r => [r.value, users.filter(u => u.roles.includes(r.value)).length]))}
-        />
       </div>
 
       {/* User list */}
@@ -677,9 +675,13 @@ export function UsersPage() {
         {isLoading ? (
           <div className="py-16 text-center text-sm text-gray-400">Loading…</div>
         ) : filtered.length === 0 ? (
-          <div className="py-16 text-center text-sm text-gray-400">
-            {search ? `No results for "${search}"` : 'No users yet — add your first team member'}
-          </div>
+          <EmptyState
+            title={hasFilters ? 'No team members match your filters' : 'No users yet'}
+            description={hasFilters ? 'Try adjusting the search or role filter.' : 'Add your first team member to get started.'}
+            action={hasFilters
+              ? <button onClick={resetFilters} className="text-sm font-medium" style={{ color: 'var(--color-primary)' }}>Clear filters</button>
+              : <button onClick={openCreate} className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg" style={{ backgroundColor: 'var(--color-primary)' }}><Plus size={15} /> Add User</button>}
+          />
         ) : paginated.map(u => (
           <div
             key={u.id}
@@ -737,45 +739,6 @@ export function UsersPage() {
           </div>
         ))}
         </div>
-
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
-            <p className="text-xs text-gray-400">
-              Showing {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, filtered.length)} of {filtered.length}
-            </p>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setPage(p => p - 1)}
-                disabled={page === 0}
-                className="w-7 h-7 flex items-center justify-center rounded-md border border-gray-200 text-gray-400 hover:text-gray-700 hover:border-gray-300 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-              >
-                <ChevronLeft size={13} />
-              </button>
-              {Array.from({ length: totalPages }, (_, i) => (
-                <button
-                  key={i}
-                  onClick={() => setPage(i)}
-                  className={`w-7 h-7 flex items-center justify-center rounded-md text-xs font-medium transition-colors ${
-                    i === page
-                      ? 'text-white'
-                      : 'text-gray-500 hover:text-gray-700 border border-gray-200 hover:border-gray-300'
-                  }`}
-                  style={i === page ? { backgroundColor: 'var(--color-primary)' } : undefined}
-                >
-                  {i + 1}
-                </button>
-              ))}
-              <button
-                onClick={() => setPage(p => p + 1)}
-                disabled={page >= totalPages - 1}
-                className="w-7 h-7 flex items-center justify-center rounded-md border border-gray-200 text-gray-400 hover:text-gray-700 hover:border-gray-300 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-              >
-                <ChevronRight size={13} />
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       <UserDrawer
@@ -790,6 +753,6 @@ export function UsersPage() {
       />
       <UserFormPanel open={dialogOpen} onClose={() => setDialogOpen(false)} user={editUser} />
       <ResetPinPanel open={!!resetUser} onClose={() => setResetUser(undefined)} user={resetUser} />
-    </div>
+    </ListShell>
   )
 }

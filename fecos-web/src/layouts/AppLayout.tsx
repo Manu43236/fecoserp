@@ -296,7 +296,7 @@ export function AppLayout() {
         {/* Logo */}
         <div className="h-[60px] flex items-center justify-center px-5 shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
           {tenantLogoUrl
-            ? <img src={tenantLogoUrl} alt={user?.companyName ?? 'Logo'} className="h-8 max-w-[160px] object-contain" />
+            ? <img src={tenantLogoUrl} alt={user?.tenantName ?? 'Logo'} className="h-8 max-w-[160px] object-contain" />
             : <img src={fecosLogo} alt="FECOS" className="h-7 object-contain" />
           }
         </div>
@@ -356,7 +356,7 @@ export function AppLayout() {
             <Menu size={20} />
           </button>
           {tenantLogoUrl
-            ? <img src={tenantLogoUrl} alt={user?.companyName ?? 'Logo'} className="h-7 max-w-[120px] object-contain" />
+            ? <img src={tenantLogoUrl} alt={user?.tenantName ?? 'Logo'} className="h-7 max-w-[120px] object-contain" />
             : <img src={fecosLogo} alt="FECOS" className="h-6 object-contain" />
           }
         </div>

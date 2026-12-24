@@ -5,7 +5,7 @@ import toast from 'react-hot-toast'
 import { X, ExternalLink, AlertTriangle } from 'lucide-react'
 import type React from 'react'
 import { labApi, type LabSampleRecord, type LabApprovePayload } from '@/api/lab'
-import { useAuthStore } from '@/store/authStore'
+import { useAuthStore, hasAnyRole } from '@/store/authStore'
 import { formatDateTime } from '@/utils/format'
 
 const PAGE_SIZE = 20
@@ -55,7 +55,7 @@ function criticalFlags(r: LabSampleRecord['result']): string[] {
 }
 
 // ── Approval Drawer ───────────────────────────────────────────────────────────
-function ApprovalDrawer({ sample, onClose }: { sample: LabSampleRecord; onClose: () => void }) {
+function ApprovalDrawer({ sample, onClose, canApprove }: { sample: LabSampleRecord; onClose: () => void; canApprove: boolean }) {
   const navigate   = useNavigate()
   const qc         = useQueryClient()
   const r          = sample.result
@@ -195,6 +195,10 @@ function ApprovalDrawer({ sample, onClose }: { sample: LabSampleRecord; onClose:
             </p>
             {r.approvalNotes && <p className="text-xs text-gray-400 mt-1">{r.approvalNotes}</p>}
           </div>
+        ) : !canApprove ? (
+          <div className="px-6 py-4 shrink-0" style={{ borderTop: '1px solid rgba(0,0,0,0.07)' }}>
+            <p className="text-xs text-gray-500">View only — awaiting Account Rep or Admin approval.</p>
+          </div>
         ) : (
         <div className="px-6 py-4 space-y-3 shrink-0" style={{ borderTop: '1px solid rgba(0,0,0,0.07)' }}>
           {sample.activeTreatmentPlanId && (
@@ -238,7 +242,8 @@ export default function ApprovalsPage() {
   const [page, setPage]         = useState(0)
   const [selected, setSelected] = useState<LabSampleRecord | undefined>()
   const [tab, setTab]           = useState<'pending' | 'history'>('pending')
-  useAuthStore()
+  const user       = useAuthStore(s => s.user)
+  const canApprove = hasAnyRole(user, 'ADMIN', 'ACCOUNT_REP')
 
   const { data, isLoading } = useQuery({
     queryKey: ['pending-approvals', page],
@@ -408,7 +413,7 @@ export default function ApprovalsPage() {
       </>)}
 
       {selected && (
-        <ApprovalDrawer sample={selected} onClose={() => setSelected(undefined)} />
+        <ApprovalDrawer sample={selected} onClose={() => setSelected(undefined)} canApprove={canApprove} />
       )}
     </div>
   )

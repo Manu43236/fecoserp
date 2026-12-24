@@ -159,7 +159,7 @@ const routeSchema = z.object({
   truckNumber: z.string().optional().or(z.literal('')),
   warehouseId: z.string().optional().or(z.literal('')),
   routeDate:   z.string().min(1, 'Date is required'),
-  status:      z.enum(['PLANNED', 'DISPATCHED', 'IN_PROGRESS', 'COMPLETED']),
+  status:      z.enum(['PLANNED', 'DISPATCHED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']),
   notes:       z.string().optional().or(z.literal('')),
 })
 type RouteFormData = z.infer<typeof routeSchema>
@@ -1268,7 +1268,7 @@ function CalendarView({ canEdit, onOpenDay, onCreateForDate }: {
                     {dayRoutes.slice(0, MAX_CHIPS).map(r => (
                       <div key={r.id}
                         className={`px-1.5 py-0.5 rounded text-[11px] font-semibold truncate ${CAL_CHIP[r.status]}`}>
-                        {r.refNumber ?? `#${r.routeNumber}` ?? '—'}
+                        {r.refNumber ?? `#${r.routeNumber}`}
                       </div>
                     ))}
                     {extra > 0 && (

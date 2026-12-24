@@ -5,12 +5,14 @@ import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import toast from 'react-hot-toast'
 import {
-  Plus, Search, X, MapPin, ChevronRight, Building2, Navigation,
+  Plus, X, MapPin, ChevronRight, Building2, Navigation,
 } from 'lucide-react'
 import { leasesApi, type LeaseRecord, type LeasePayload } from '@/api/leases'
 import { BulkUploadButton } from '@/components/ui/BulkUploadButton'
 import { clientsApi, type ClientRecord } from '@/api/clients'
 import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
+import { ListShell, ListPager, SearchInput, EmptyState } from '@/components/ui'
+import { useDebounce } from '@/hooks/useDebounce'
 import { useAuthStore } from '@/store/authStore'
 
 const PAGE_SIZE = 10
@@ -352,8 +354,9 @@ export function LeasesPage() {
   const [editing, setEditing]         = useState<LeaseRecord | undefined>()
   const [selected, setSelected]       = useState<LeaseRecord | undefined>()
 
+  const debouncedSearch = useDebounce(search)
   const params = {
-    search:   search || undefined,
+    search:   debouncedSearch || undefined,
     clientId: clientFilter || undefined,
     isActive: statusFilter === null ? undefined : statusFilter === 'active',
     page,
@@ -397,52 +400,39 @@ export function LeasesPage() {
     deleteMutation.mutate(l.id)
   }
 
-  return (
-    <div className="p-6 space-y-5">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">Leases</h1>
-          <p className="text-sm text-gray-500 mt-0.5">{total} lease{total !== 1 ? 's' : ''} total</p>
-        </div>
-        {canEdit && (
-          <div className="flex items-center gap-2">
-            <BulkUploadButton
-              label="Bulk Upload"
-              templateHeaders={['clientCompanyName', 'leaseName', 'county', 'state', 'gpsLat', 'gpsLng', 'directions']}
-              templateFilename="leases_template.csv"
-              templateSampleRow={['Fasken Oil and Ranch', 'Fasken North Lease', 'Midland', 'TX', '31.9973', '-102.0779', 'From I-20 exit 136 north 3 miles']}
-              notes={[
-                'Download the template and open it in Excel or Google Sheets.',
-                'clientCompanyName must exactly match an existing client name in the system.',
-                'leaseName is required; county, state, GPS coordinates, and directions are optional.',
-                'GPS format: decimal degrees (e.g. 31.9973 / -102.0779).',
-                'Save as CSV and upload — duplicate lease names per client will be skipped.',
-              ]}
-              onUpload={leasesApi.bulkCreate}
-              onSuccess={() => qc.invalidateQueries({ queryKey: ['leases'] })}
-            />
-            <button onClick={openCreate}
-              className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg transition"
-              style={{ backgroundColor: 'var(--color-primary)' }}>
-              <Plus size={15} /> New Lease
-            </button>
-          </div>
-        )}
-      </div>
+  const hasFilters = !!(search || clientFilter || statusFilter)
+  function resetFilters() { setSearch(''); setClientFilter(null); setStatusFilter(null); setPage(0) }
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3">
-        <div className="relative">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            type="text"
-            placeholder="Search leases…"
-            value={search}
-            onChange={e => { setSearch(e.target.value); setPage(0) }}
-            className="h-9 pl-8 pr-3 text-sm rounded-lg border border-gray-200 outline-none transition focus:ring-2 focus:ring-red-100 w-52"
+  return (
+    <ListShell
+      title="Leases"
+      subtitle={`${total} lease${total !== 1 ? 's' : ''} total`}
+      actions={canEdit && (
+        <>
+          <BulkUploadButton
+            label="Bulk Upload"
+            templateHeaders={['clientCompanyName', 'leaseName', 'county', 'state', 'gpsLat', 'gpsLng', 'directions']}
+            templateFilename="leases_template.csv"
+            templateSampleRow={['Fasken Oil and Ranch', 'Fasken North Lease', 'Midland', 'TX', '31.9973', '-102.0779', 'From I-20 exit 136 north 3 miles']}
+            notes={[
+              'Download the template and open it in Excel or Google Sheets.',
+              'clientCompanyName must exactly match an existing client name in the system.',
+              'leaseName is required; county, state, GPS coordinates, and directions are optional.',
+              'GPS format: decimal degrees (e.g. 31.9973 / -102.0779).',
+              'Save as CSV and upload — duplicate lease names per client will be skipped.',
+            ]}
+            onUpload={leasesApi.bulkCreate}
+            onSuccess={() => qc.invalidateQueries({ queryKey: ['leases'] })}
           />
-        </div>
+          <button onClick={openCreate}
+            className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg transition"
+            style={{ backgroundColor: 'var(--color-primary)' }}>
+            <Plus size={15} /> New Lease
+          </button>
+        </>
+      )}
+      filters={<>
+        <SearchInput value={search} onChange={v => { setSearch(v); setPage(0) }} placeholder="Search leases…" className="w-52" />
         <SearchableDropdown
           value={clientFilter}
           onChange={v => { setClientFilter(v); setPage(0) }}
@@ -458,8 +448,15 @@ export function LeasesPage() {
           placeholder="All Statuses"
           className="w-40"
         />
-      </div>
-
+        {hasFilters && (
+          <button onClick={resetFilters} className="text-xs font-medium text-gray-500 hover:text-gray-700 px-2 py-1 transition-colors">
+            Clear
+          </button>
+        )}
+      </>}
+      topPager={<ListPager compact page={page} totalPages={totalPages} total={total} onChange={setPage} />}
+      bottomPager={<ListPager page={page} totalPages={totalPages} total={total} onChange={setPage} />}
+    >
       {/* Table */}
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
         <div className="overflow-x-auto"><table className="w-full text-sm">
@@ -479,12 +476,16 @@ export function LeasesPage() {
               ))
             ) : leases.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-14 text-center">
-                  <MapPin size={32} className="mx-auto text-gray-300 mb-3" />
-                  <p className="text-sm text-gray-500 font-medium">No leases found</p>
-                  <p className="text-xs text-gray-400 mt-1">
-                    {search || clientFilter || statusFilter ? 'Try adjusting your filters' : 'Create your first lease to get started'}
-                  </p>
+                <td colSpan={5} className="py-6">
+                  <EmptyState
+                    title={hasFilters ? 'No leases match your filters' : 'No leases yet'}
+                    description={hasFilters ? 'Try adjusting the search or filters.' : 'Create your first lease to get started.'}
+                    action={hasFilters
+                      ? <button onClick={resetFilters} className="text-sm font-medium" style={{ color: 'var(--color-primary)' }}>Clear filters</button>
+                      : canEdit
+                        ? <button onClick={openCreate} className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg" style={{ backgroundColor: 'var(--color-primary)' }}><Plus size={15} /> New Lease</button>
+                        : undefined}
+                  />
                 </td>
               </tr>
             ) : leases.map(lease => (
@@ -509,18 +510,6 @@ export function LeasesPage() {
             ))}
           </tbody>
         </table></div>
-
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
-            <p className="text-xs text-gray-500">Page {page + 1} of {totalPages} · {total} total</p>
-            <div className="flex gap-2">
-              <button disabled={page === 0} onClick={() => setPage(p => p - 1)}
-                className="px-3 py-1.5 text-xs font-medium rounded-md border border-gray-200 disabled:opacity-40 hover:bg-gray-50 transition-colors">Previous</button>
-              <button disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)}
-                className="px-3 py-1.5 text-xs font-medium rounded-md border border-gray-200 disabled:opacity-40 hover:bg-gray-50 transition-colors">Next</button>
-            </div>
-          </div>
-        )}
       </div>
 
       {formOpen && (
@@ -531,6 +520,6 @@ export function LeasesPage() {
         <LeaseDrawer lease={selected} onClose={() => setSelected(undefined)}
           onEdit={() => openEdit(selected)} onDelete={() => handleDelete(selected)} canEdit={canEdit} />
       )}
-    </div>
+    </ListShell>
   )
 }

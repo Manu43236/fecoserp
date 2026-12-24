@@ -492,47 +492,53 @@ export default function ReportsPage() {
   const [mainTab, setMainTab] = useState<MainTab>('general')
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
-      {/* Header */}
-      <div className="mb-6">
-        <h1 className="text-xl font-bold text-gray-900">Reports</h1>
-        <p className="text-sm text-gray-500 mt-1">
-          General data exports and client-facing business reports.
-        </p>
+    <div className="h-full flex flex-col">
+      {/* Sticky header + tabs */}
+      <div className="shrink-0 bg-white border-b border-gray-100 px-6 pt-6">
+        <div className="mb-4">
+          <h1 className="text-xl font-bold text-gray-900">Reports</h1>
+          <p className="text-sm text-gray-500 mt-1">
+            General data exports and client-facing business reports.
+          </p>
+        </div>
+
+        <div className="flex gap-1">
+          <button
+            onClick={() => setMainTab('general')}
+            className={`px-5 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+              mainTab === 'general'
+                ? 'border-[var(--color-primary)] text-[var(--color-primary)]'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <FileDown size={15} />
+              General Reports
+            </span>
+          </button>
+          <button
+            onClick={() => setMainTab('business')}
+            className={`px-5 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+              mainTab === 'business'
+                ? 'border-[var(--color-primary)] text-[var(--color-primary)]'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <BarChart3 size={15} />
+              Business Reports
+            </span>
+          </button>
+        </div>
       </div>
 
-      {/* Main tabs */}
-      <div className="flex gap-1 border-b border-gray-200 mb-6">
-        <button
-          onClick={() => setMainTab('general')}
-          className={`px-5 py-2.5 text-sm font-medium border-b-2 transition-colors ${
-            mainTab === 'general'
-              ? 'border-[var(--color-primary)] text-[var(--color-primary)]'
-              : 'border-transparent text-gray-500 hover:text-gray-700'
-          }`}
-        >
-          <span className="flex items-center gap-2">
-            <FileDown size={15} />
-            General Reports
-          </span>
-        </button>
-        <button
-          onClick={() => setMainTab('business')}
-          className={`px-5 py-2.5 text-sm font-medium border-b-2 transition-colors ${
-            mainTab === 'business'
-              ? 'border-[var(--color-primary)] text-[var(--color-primary)]'
-              : 'border-transparent text-gray-500 hover:text-gray-700'
-          }`}
-        >
-          <span className="flex items-center gap-2">
-            <BarChart3 size={15} />
-            Business Reports
-          </span>
-        </button>
+      {/* Scroll body */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-6 py-6">
+        <div className="max-w-7xl mx-auto">
+          {mainTab === 'general'  && <GeneralReportsTab  />}
+          {mainTab === 'business' && <BusinessReportsTab />}
+        </div>
       </div>
-
-      {mainTab === 'general'  && <GeneralReportsTab  />}
-      {mainTab === 'business' && <BusinessReportsTab />}
     </div>
   )
 }

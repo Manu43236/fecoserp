@@ -73,10 +73,11 @@ function RawCreatePanel({ onClose, onSaved }: { onClose: () => void; onSaved: ()
     onError:   () => toast.error('Failed to create batch'),
   })
   const set = (k: keyof RawMaterialBatchPayload, v: string | number) => setForm(f => ({ ...f, [k]: v }))
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!form.supplierName || !form.materialName || !form.quantity || !form.unit || !form.receivedDate)
-      return toast.error('Fill all required fields')
+  const submit = (e?: React.FormEvent) => {
+    e?.preventDefault()
+    if (!form.supplierName || !form.materialName || !form.quantity || !form.unit || !form.receivedDate) {
+      toast.error('Fill all required fields'); return
+    }
     mutation.mutate(form)
   }
   return (
@@ -478,9 +479,11 @@ function FinishedCreatePanel({ onClose, onSaved }: { onClose: () => void; onSave
     onError:    () => toast.error('Failed to create batch'),
   })
   const set = (k: keyof FinishedProductBatchPayload, v: string | number) => setForm(f => ({ ...f, [k]: v }))
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!form.productId || !form.quantity || !form.unit || !form.blendDate) return toast.error('Fill all required fields')
+  const submit = (e?: React.FormEvent) => {
+    e?.preventDefault()
+    if (!form.productId || !form.quantity || !form.unit || !form.blendDate) {
+      toast.error('Fill all required fields'); return
+    }
     mutation.mutate(form)
   }
   return (
@@ -753,7 +756,7 @@ function FinishedProductSection() {
   const total      = data?.data?.data?.totalElements ?? 0
   const pages      = data?.data?.data?.totalPages ?? 1
   const batches    = search.trim()
-    ? allBatches.filter(b => b.productName.toLowerCase().includes(search.toLowerCase()))
+    ? allBatches.filter(b => (b.productName ?? '').toLowerCase().includes(search.toLowerCase()))
     : allBatches
   const refresh = () => qc.invalidateQueries({ queryKey: ['finished-qc'] })
 
@@ -865,8 +868,10 @@ export default function QCPage() {
         </div>
       </div>
 
-      {activeTab === 'raw'      && <RawMaterialsSection />}
-      {activeTab === 'finished' && <FinishedProductSection />}
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        {activeTab === 'raw'      && <RawMaterialsSection />}
+        {activeTab === 'finished' && <FinishedProductSection />}
+      </div>
     </div>
   )
 }

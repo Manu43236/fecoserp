@@ -9,6 +9,8 @@ import { Plus, X, Cylinder, ChevronRight, Pencil, Trash2 } from 'lucide-react'
 import { tanksApi, type TankRecord, type TankPayload, type TankStatus, type TankOwner } from '@/api/tanks'
 import { clientsApi } from '@/api/clients'
 import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
+import { ListShell, ListPager, SearchInput, EmptyState } from '@/components/ui'
+import { useDebounce } from '@/hooks/useDebounce'
 import { useAuthStore, hasAnyRole } from '@/store/authStore'
 
 const PAGE_SIZE = 20
@@ -366,18 +368,22 @@ export default function TanksPage() {
   const canDelete = hasAnyRole(user, 'ADMIN', 'MANAGER')
 
   const [page, setPage]               = useState(0)
+  const [search, setSearch]           = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('')
   const [ownerFilter, setOwnerFilter]   = useState<string>('')
   const [formOpen, setFormOpen]       = useState(false)
   const [editing, setEditing]         = useState<TankRecord | undefined>()
   const [selected, setSelected]       = useState<TankRecord | undefined>()
 
+  const debouncedSearch = useDebounce(search)
+
   const { data, isLoading } = useQuery({
-    queryKey: ['tanks', page, statusFilter, ownerFilter],
+    queryKey: ['tanks', page, statusFilter, ownerFilter, debouncedSearch],
     queryFn: () => tanksApi.list({
       page, size: PAGE_SIZE,
       ...(statusFilter ? { status: statusFilter } : {}),
       ...(ownerFilter ? { owner: ownerFilter } : {}),
+      ...(debouncedSearch ? { search: debouncedSearch } : {}),
     }),
   })
 
@@ -388,42 +394,49 @@ export default function TanksPage() {
   function openCreate() { setEditing(undefined); setSelected(undefined); setFormOpen(true) }
   function openEdit(t: TankRecord) { setEditing(t); setSelected(undefined); setFormOpen(true) }
 
-  return (
-    <div className="p-6 space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">Tanks</h1>
-          <p className="text-sm text-gray-500 mt-0.5">{total} tank{total !== 1 ? 's' : ''} in registry</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="w-36">
-            <SearchableDropdown
-              options={OWNER_FILTER_OPTIONS}
-              value={ownerFilter}
-              onChange={v => { setOwnerFilter(v ?? ''); setPage(0) }}
-              placeholder="All Owners"
-              showClear
-            />
-          </div>
-          <div className="w-40">
-            <SearchableDropdown
-              options={STATUS_FILTER_OPTIONS}
-              value={statusFilter}
-              onChange={v => { setStatusFilter(v ?? ''); setPage(0) }}
-              placeholder="All Statuses"
-              showClear
-            />
-          </div>
-          {canEdit && (
-            <button onClick={openCreate}
-              className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg transition"
-              style={{ backgroundColor: 'var(--color-primary)' }}>
-              <Plus size={15} /> Register Tank
-            </button>
-          )}
-        </div>
-      </div>
+  const hasFilters = !!(search || statusFilter || ownerFilter)
+  function resetFilters() { setSearch(''); setStatusFilter(''); setOwnerFilter(''); setPage(0) }
 
+  return (
+    <ListShell
+      title="Tanks"
+      subtitle={`${total} tank${total !== 1 ? 's' : ''} in registry`}
+      actions={canEdit && (
+        <button onClick={openCreate}
+          className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg transition"
+          style={{ backgroundColor: 'var(--color-primary)' }}>
+          <Plus size={15} /> Register Tank
+        </button>
+      )}
+      filters={<>
+        <SearchInput value={search} onChange={v => { setSearch(v); setPage(0) }} placeholder="Search serial / ref…" />
+        <div className="w-36">
+          <SearchableDropdown
+            options={OWNER_FILTER_OPTIONS}
+            value={ownerFilter}
+            onChange={v => { setOwnerFilter(v ?? ''); setPage(0) }}
+            placeholder="All Owners"
+            showClear
+          />
+        </div>
+        <div className="w-40">
+          <SearchableDropdown
+            options={STATUS_FILTER_OPTIONS}
+            value={statusFilter}
+            onChange={v => { setStatusFilter(v ?? ''); setPage(0) }}
+            placeholder="All Statuses"
+            showClear
+          />
+        </div>
+        {hasFilters && (
+          <button onClick={resetFilters} className="text-xs font-medium text-gray-500 hover:text-gray-700 px-2 py-1 transition-colors">
+            Clear
+          </button>
+        )}
+      </>}
+      topPager={<ListPager compact page={page} totalPages={totalPages} total={total} onChange={setPage} />}
+      bottomPager={<ListPager page={page} totalPages={totalPages} total={total} onChange={setPage} />}
+    >
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
         <div className="overflow-x-auto"><table className="w-full text-sm">
           <thead>
@@ -442,10 +455,18 @@ export default function TanksPage() {
               ))
             ) : tanks.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-14 text-center">
-                  <Cylinder size={32} className="mx-auto text-gray-300 mb-3" />
-                  <p className="text-sm text-gray-500 font-medium">No tanks registered</p>
-                  <p className="text-xs text-gray-400 mt-1">Register Endura-owned tanks to assign them to programs</p>
+                <td colSpan={7} className="py-6">
+                  <EmptyState
+                    title={hasFilters ? 'No tanks match your filters' : 'No tanks registered'}
+                    description={hasFilters
+                      ? 'Try clearing the search or filters.'
+                      : 'Register a tank to assign it to a program and track its level.'}
+                    action={hasFilters
+                      ? <button onClick={resetFilters} className="text-sm font-medium" style={{ color: 'var(--color-primary)' }}>Clear filters</button>
+                      : canEdit
+                        ? <button onClick={openCreate} className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg" style={{ backgroundColor: 'var(--color-primary)' }}><Plus size={15} /> Register Tank</button>
+                        : undefined}
+                  />
                 </td>
               </tr>
             ) : tanks.map(t => (
@@ -476,18 +497,6 @@ export default function TanksPage() {
             ))}
           </tbody>
         </table></div>
-
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
-            <p className="text-xs text-gray-500">Page {page + 1} of {totalPages} · {total} total</p>
-            <div className="flex gap-2">
-              <button disabled={page === 0} onClick={() => setPage(p => p - 1)}
-                className="px-3 py-1.5 text-xs font-medium rounded-md border border-gray-200 disabled:opacity-40 hover:bg-gray-50 transition-colors">Previous</button>
-              <button disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)}
-                className="px-3 py-1.5 text-xs font-medium rounded-md border border-gray-200 disabled:opacity-40 hover:bg-gray-50 transition-colors">Next</button>
-            </div>
-          </div>
-        )}
       </div>
 
       {formOpen && (
@@ -506,6 +515,6 @@ export default function TanksPage() {
           canDelete={canDelete}
         />
       )}
-    </div>
+    </ListShell>
   )
 }

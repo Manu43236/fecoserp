@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import toast from 'react-hot-toast'
 import {
-  Plus, Search, Pencil, Trash2, X, Building2, Phone, Mail,
+  Plus, Pencil, Trash2, X, Building2, Phone, Mail,
   MapPin, User, ChevronRight,
 } from 'lucide-react'
 import { clientsApi, type ClientRecord, type ClientPayload } from '@/api/clients'
@@ -13,6 +13,8 @@ import { yardsApi } from '@/api/yards'
 import { BulkUploadButton } from '@/components/ui/BulkUploadButton'
 import { usersApi, type UserRecord } from '@/api/users'
 import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
+import { ListShell, ListPager, SearchInput, EmptyState } from '@/components/ui'
+import { useDebounce } from '@/hooks/useDebounce'
 import { useAuthStore } from '@/store/authStore'
 
 const PAGE_SIZE = 10
@@ -437,8 +439,9 @@ export function ClientsPage() {
   const [editing, setEditing]                   = useState<ClientRecord | undefined>()
   const [selected, setSelected]                 = useState<ClientRecord | undefined>()
 
+  const debouncedSearch = useDebounce(search)
   const params = {
-    search:       search || undefined,
+    search:       debouncedSearch || undefined,
     accountRepId: accountRepFilter || undefined,
     isActive:     statusFilter === null ? undefined : statusFilter === 'active',
     page,
@@ -498,55 +501,42 @@ export function ClientsPage() {
     return (v: string | null) => { setter(v); setPage(0) }
   }
 
-  return (
-    <div className="p-6 space-y-5">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">Clients</h1>
-          <p className="text-sm text-gray-500 mt-0.5">{total} client{total !== 1 ? 's' : ''} total</p>
-        </div>
-        {canEdit && (
-          <div className="flex items-center gap-2">
-            <BulkUploadButton
-              label="Bulk Upload"
-              templateHeaders={['companyName', 'contactName', 'contactPhone', 'contactEmail', 'billingAddress']}
-              templateFilename="clients_template.csv"
-              templateSampleRow={['Fasken Oil and Ranch', 'James Fasken', '(432) 555-0101', 'jfasken@faskenoil.com', '6101 W I-20 Midland TX 79706']}
-              notes={[
-                'Download the template CSV and open it in Excel or Google Sheets.',
-                'Fill in each row — companyName is required; all other fields are optional.',
-                'Phone format: (432) 555-0101. Leave blank if unknown.',
-                'Save the file as CSV and upload it here.',
-                'Duplicate company names will be skipped with an error shown per row.',
-              ]}
-              onUpload={clientsApi.bulkCreate}
-              onSuccess={() => qc.invalidateQueries({ queryKey: ['clients'] })}
-            />
-            <button
-              onClick={openCreate}
-              className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg transition"
-              style={{ backgroundColor: 'var(--color-primary)' }}
-            >
-              <Plus size={15} />
-              New Client
-            </button>
-          </div>
-        )}
-      </div>
+  const hasFilters = !!(search || accountRepFilter || statusFilter)
+  function resetFilters() { setSearch(''); setAccountRepFilter(null); setStatusFilter(null); setPage(0) }
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3">
-        <div className="relative">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            type="text"
-            placeholder="Search companies…"
-            value={search}
-            onChange={e => { setSearch(e.target.value); setPage(0) }}
-            className="h-9 pl-8 pr-3 text-sm rounded-lg border border-gray-200 outline-none transition focus:ring-2 focus:ring-red-100 w-56"
+  return (
+    <ListShell
+      title="Clients"
+      subtitle={`${total} client${total !== 1 ? 's' : ''} total`}
+      actions={canEdit && (
+        <>
+          <BulkUploadButton
+            label="Bulk Upload"
+            templateHeaders={['companyName', 'contactName', 'contactPhone', 'contactEmail', 'billingAddress']}
+            templateFilename="clients_template.csv"
+            templateSampleRow={['Fasken Oil and Ranch', 'James Fasken', '(432) 555-0101', 'jfasken@faskenoil.com', '6101 W I-20 Midland TX 79706']}
+            notes={[
+              'Download the template CSV and open it in Excel or Google Sheets.',
+              'Fill in each row — companyName is required; all other fields are optional.',
+              'Phone format: (432) 555-0101. Leave blank if unknown.',
+              'Save the file as CSV and upload it here.',
+              'Duplicate company names will be skipped with an error shown per row.',
+            ]}
+            onUpload={clientsApi.bulkCreate}
+            onSuccess={() => qc.invalidateQueries({ queryKey: ['clients'] })}
           />
-        </div>
+          <button
+            onClick={openCreate}
+            className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg transition"
+            style={{ backgroundColor: 'var(--color-primary)' }}
+          >
+            <Plus size={15} />
+            New Client
+          </button>
+        </>
+      )}
+      filters={<>
+        <SearchInput value={search} onChange={v => { setSearch(v); setPage(0) }} placeholder="Search companies…" />
         <SearchableDropdown
           value={accountRepFilter}
           onChange={handleFilterChange(setAccountRepFilter)}
@@ -562,8 +552,15 @@ export function ClientsPage() {
           placeholder="All Statuses"
           className="w-40"
         />
-      </div>
-
+        {hasFilters && (
+          <button onClick={resetFilters} className="text-xs font-medium text-gray-500 hover:text-gray-700 px-2 py-1 transition-colors">
+            Clear
+          </button>
+        )}
+      </>}
+      topPager={<ListPager compact page={page} totalPages={totalPages} total={total} onChange={setPage} />}
+      bottomPager={<ListPager page={page} totalPages={totalPages} total={total} onChange={setPage} />}
+    >
       {/* Table */}
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
         <div className="overflow-x-auto"><table className="w-full text-sm">
@@ -589,14 +586,16 @@ export function ClientsPage() {
               ))
             ) : clients.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-14 text-center">
-                  <Building2 size={32} className="mx-auto text-gray-300 mb-3" />
-                  <p className="text-sm text-gray-500 font-medium">No clients found</p>
-                  <p className="text-xs text-gray-400 mt-1">
-                    {search || accountRepFilter || statusFilter
-                      ? 'Try adjusting your filters'
-                      : 'Create your first client to get started'}
-                  </p>
+                <td colSpan={6} className="py-6">
+                  <EmptyState
+                    title={hasFilters ? 'No clients match your filters' : 'No clients yet'}
+                    description={hasFilters ? 'Try adjusting the search or filters.' : 'Create your first client to get started.'}
+                    action={hasFilters
+                      ? <button onClick={resetFilters} className="text-sm font-medium" style={{ color: 'var(--color-primary)' }}>Clear filters</button>
+                      : canEdit
+                        ? <button onClick={openCreate} className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg" style={{ backgroundColor: 'var(--color-primary)' }}><Plus size={15} /> New Client</button>
+                        : undefined}
+                  />
                 </td>
               </tr>
             ) : (
@@ -627,30 +626,6 @@ export function ClientsPage() {
             )}
           </tbody>
         </table></div>
-
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
-            <p className="text-xs text-gray-500">
-              Page {page + 1} of {totalPages} · {total} total
-            </p>
-            <div className="flex gap-2">
-              <button
-                disabled={page === 0}
-                onClick={() => setPage(p => p - 1)}
-                className="px-3 py-1.5 text-xs font-medium rounded-md border border-gray-200 disabled:opacity-40 hover:bg-gray-50 transition-colors"
-              >
-                Previous
-              </button>
-              <button
-                disabled={page >= totalPages - 1}
-                onClick={() => setPage(p => p + 1)}
-                className="px-3 py-1.5 text-xs font-medium rounded-md border border-gray-200 disabled:opacity-40 hover:bg-gray-50 transition-colors"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Right panels — only one open at a time */}
@@ -672,6 +647,6 @@ export function ClientsPage() {
           canEdit={canEdit}
         />
       )}
-    </div>
+    </ListShell>
   )
 }

@@ -5,6 +5,8 @@ import toast from 'react-hot-toast'
 import { vehiclesApi } from '@/api/vehicles'
 import type { Vehicle, VehiclePayload, VehicleType, VehicleStatus } from '@/api/vehicles'
 import { SearchableDropdown } from '@/components/ui/SearchableDropdown'
+import { ListShell, ListPager, SearchInput, EmptyState } from '@/components/ui'
+import { useDebounce } from '@/hooks/useDebounce'
 
 const TYPE_OPTS = [
   { value: 'TRUCK',           label: 'Truck'           },
@@ -200,8 +202,6 @@ function VehiclePanel({ vehicle, onClose, onSaved }: {
 function VehicleDrawer({ vehicle, onClose, onEdit, onDeleted }: {
   vehicle: Vehicle; onClose: () => void; onEdit: () => void; onDeleted: () => void
 }) {
-  const qc = useQueryClient()
-
   const deleteMutation = useMutation({
     mutationFn: () => vehiclesApi.delete(vehicle.id),
     onSuccess:  () => { toast.success('Vehicle removed'); onDeleted() },
@@ -296,10 +296,11 @@ export default function VehiclesPage() {
   const [editing,      setEditing]      = useState<Vehicle | null>(null)
   const qc = useQueryClient()
 
+  const debouncedSearch = useDebounce(search)
   const { data, isLoading } = useQuery({
-    queryKey: ['vehicles', search, typeFilter, statusFilter, page],
+    queryKey: ['vehicles', debouncedSearch, typeFilter, statusFilter, page],
     queryFn:  () => vehiclesApi.list({
-      search:  search || undefined,
+      search:  debouncedSearch || undefined,
       type:    typeFilter   !== 'ALL' ? typeFilter   as VehicleType   : undefined,
       status:  statusFilter !== 'ALL' ? statusFilter as VehicleStatus : undefined,
       page,
@@ -312,43 +313,47 @@ export default function VehiclesPage() {
   const pages    = data?.data?.data?.totalPages ?? 1
   const refresh  = () => qc.invalidateQueries({ queryKey: ['vehicles'] })
 
-  return (
-    <div className="p-6 space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-gray-900">Vehicles</h1>
-        <p className="text-sm text-gray-500 mt-0.5">{total} vehicle{total !== 1 ? 's' : ''} total</p>
-      </div>
+  const hasFilters = !!(search || typeFilter !== 'ALL' || statusFilter !== 'ALL')
+  function resetFilters() { setSearch(''); setTypeFilter('ALL'); setStatusFilter('ALL'); setPage(0) }
 
-      {/* Toolbar */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <input value={search} onChange={e => { setSearch(e.target.value); setPage(0) }}
-            placeholder="Search make, model, plate…"
-            className="h-9 px-3 text-sm border border-gray-200 rounded-lg w-56 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20 focus:border-[var(--color-primary)]" />
-          <div className="w-44">
-            <SearchableDropdown
-              value={typeFilter}
-              onChange={v => { setTypeFilter((v ?? 'ALL') as VehicleType | 'ALL'); setPage(0) }}
-              showClear={false}
-              options={[{ value: 'ALL', label: 'All Types' }, ...TYPE_OPTS]}
-            />
-          </div>
-          <div className="w-44">
-            <SearchableDropdown
-              value={statusFilter}
-              onChange={v => { setStatusFilter((v ?? 'ALL') as VehicleStatus | 'ALL'); setPage(0) }}
-              showClear={false}
-              options={[{ value: 'ALL', label: 'All Statuses' }, ...STATUS_OPTS]}
-            />
-          </div>
-        </div>
+  return (
+    <ListShell
+      title="Vehicles"
+      subtitle={`${total} vehicle${total !== 1 ? 's' : ''} total`}
+      actions={
         <button onClick={() => setShowCreate(true)}
           className="flex items-center gap-2 h-9 px-4 text-sm font-semibold rounded-lg text-white shrink-0"
           style={{ backgroundColor: 'var(--color-primary)' }}>
           <Plus size={15} /> Add Vehicle
         </button>
-      </div>
-
+      }
+      filters={<>
+        <SearchInput value={search} onChange={v => { setSearch(v); setPage(0) }} placeholder="Search make, model, plate…" />
+        <div className="w-44">
+          <SearchableDropdown
+            value={typeFilter}
+            onChange={v => { setTypeFilter((v ?? 'ALL') as VehicleType | 'ALL'); setPage(0) }}
+            showClear={false}
+            options={[{ value: 'ALL', label: 'All Types' }, ...TYPE_OPTS]}
+          />
+        </div>
+        <div className="w-44">
+          <SearchableDropdown
+            value={statusFilter}
+            onChange={v => { setStatusFilter((v ?? 'ALL') as VehicleStatus | 'ALL'); setPage(0) }}
+            showClear={false}
+            options={[{ value: 'ALL', label: 'All Statuses' }, ...STATUS_OPTS]}
+          />
+        </div>
+        {hasFilters && (
+          <button onClick={resetFilters} className="text-xs font-medium text-gray-500 hover:text-gray-700 px-2 py-1 transition-colors">
+            Clear
+          </button>
+        )}
+      </>}
+      topPager={<ListPager compact page={page} totalPages={pages} total={total} onChange={setPage} />}
+      bottomPager={<ListPager page={page} totalPages={pages} total={total} onChange={setPage} />}
+    >
       {/* Table */}
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
         <div className="overflow-x-auto"><table className="w-full text-sm">
@@ -364,12 +369,14 @@ export default function VehiclesPage() {
               <tr><td colSpan={8} className="px-4 py-12 text-center text-sm text-gray-400">Loading…</td></tr>
             ) : vehicles.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-4 py-14 text-center">
-                  <Truck size={32} className="mx-auto text-gray-300 mb-3" />
-                  <p className="text-sm text-gray-500 font-medium">No vehicles found</p>
-                  <p className="text-xs text-gray-400 mt-1">
-                    {total === 0 ? 'Add the first vehicle to get started' : 'Try adjusting your filters'}
-                  </p>
+                <td colSpan={8} className="py-6">
+                  <EmptyState
+                    title={hasFilters ? 'No vehicles match your filters' : 'No vehicles yet'}
+                    description={hasFilters ? 'Try adjusting the search or filters.' : 'Add the first vehicle to get started.'}
+                    action={hasFilters
+                      ? <button onClick={resetFilters} className="text-sm font-medium" style={{ color: 'var(--color-primary)' }}>Clear filters</button>
+                      : <button onClick={() => setShowCreate(true)} className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg" style={{ backgroundColor: 'var(--color-primary)' }}><Plus size={15} /> Add Vehicle</button>}
+                  />
                 </td>
               </tr>
             ) : vehicles.map((v: Vehicle) => (
@@ -391,19 +398,6 @@ export default function VehiclesPage() {
         </table></div>
       </div>
 
-      {/* Pagination */}
-      {pages > 1 && (
-        <div className="flex items-center justify-between text-sm text-gray-500">
-          <span>{total} vehicle{total !== 1 ? 's' : ''} · Page {page + 1} of {pages}</span>
-          <div className="flex gap-2">
-            <button onClick={() => setPage(p => p - 1)} disabled={page === 0}
-              className="px-3 py-1.5 rounded-lg border border-gray-200 disabled:opacity-40 hover:bg-gray-50">Prev</button>
-            <button onClick={() => setPage(p => p + 1)} disabled={page >= pages - 1}
-              className="px-3 py-1.5 rounded-lg border border-gray-200 disabled:opacity-40 hover:bg-gray-50">Next</button>
-          </div>
-        </div>
-      )}
-
       {/* Drawer */}
       {selected && !editing && (
         <VehicleDrawer
@@ -422,6 +416,6 @@ export default function VehiclesPage() {
           onSaved={() => { setShowCreate(false); setEditing(null); refresh() }}
         />
       )}
-    </div>
+    </ListShell>
   )
 }

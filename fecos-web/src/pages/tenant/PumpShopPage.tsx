@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import toast from 'react-hot-toast'
 import { Plus, X, Wrench, ChevronRight, Pencil, Trash2, MapPin, ClipboardList } from 'lucide-react'
+import { ListShell, ListPager, EmptyState } from '@/components/ui'
 import { pumpsApi, type PumpRecord, type PumpStatus, type PumpOwner, type MaintenanceType } from '@/api/pumps'
 import { tanksApi } from '@/api/tanks'
 import { clientsApi } from '@/api/clients'
@@ -797,42 +798,48 @@ export default function PumpShopPage() {
   function openCreate() { setEditing(undefined); setSelected(undefined); setFormOpen(true) }
   function openEdit(p: PumpRecord) { setEditing(p); setSelected(undefined); setFormOpen(true) }
 
-  return (
-    <div className="p-6 space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">Pumps</h1>
-          <p className="text-sm text-gray-500 mt-0.5">{total} pump{total !== 1 ? 's' : ''} in registry</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="w-36">
-            <SearchableDropdown
-              options={OWNER_OPTIONS}
-              value={ownerFilter}
-              onChange={v => { setOwnerFilter(v); setPage(0) }}
-              placeholder="All Owners"
-              showClear
-            />
-          </div>
-          <div className="w-44">
-            <SearchableDropdown
-              options={STATUS_FILTER_OPTIONS}
-              value={statusFilter}
-              onChange={v => { setStatusFilter(v); setPage(0) }}
-              placeholder="All Statuses"
-              showClear
-            />
-          </div>
-          {canEdit && (
-            <button onClick={openCreate}
-              className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg transition"
-              style={{ backgroundColor: 'var(--color-primary)' }}>
-              <Plus size={15} /> Register Pump
-            </button>
-          )}
-        </div>
-      </div>
+  const hasFilters = !!(statusFilter || ownerFilter)
+  function resetFilters() { setStatusFilter(''); setOwnerFilter(''); setPage(0) }
 
+  return (
+    <ListShell
+      title="Pumps"
+      subtitle={`${total} pump${total !== 1 ? 's' : ''} in registry`}
+      actions={canEdit && (
+        <button onClick={openCreate}
+          className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg transition"
+          style={{ backgroundColor: 'var(--color-primary)' }}>
+          <Plus size={15} /> Register Pump
+        </button>
+      )}
+      filters={<>
+        <div className="w-36">
+          <SearchableDropdown
+            options={OWNER_OPTIONS}
+            value={ownerFilter}
+            onChange={v => { setOwnerFilter(v ?? ''); setPage(0) }}
+            placeholder="All Owners"
+            showClear
+          />
+        </div>
+        <div className="w-44">
+          <SearchableDropdown
+            options={STATUS_FILTER_OPTIONS}
+            value={statusFilter}
+            onChange={v => { setStatusFilter(v ?? ''); setPage(0) }}
+            placeholder="All Statuses"
+            showClear
+          />
+        </div>
+        {hasFilters && (
+          <button onClick={resetFilters} className="text-xs font-medium text-gray-500 hover:text-gray-700 px-2 py-1 transition-colors">
+            Clear
+          </button>
+        )}
+      </>}
+      topPager={<ListPager compact page={page} totalPages={totalPages} total={total} onChange={setPage} />}
+      bottomPager={<ListPager page={page} totalPages={totalPages} total={total} onChange={setPage} />}
+    >
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
         <div className="overflow-x-auto"><table className="w-full text-sm">
           <thead>
@@ -851,10 +858,16 @@ export default function PumpShopPage() {
               ))
             ) : pumps.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-14 text-center">
-                  <Wrench size={32} className="mx-auto text-gray-300 mb-3" />
-                  <p className="text-sm text-gray-500 font-medium">No pumps registered</p>
-                  <p className="text-xs text-gray-400 mt-1">Register Endura pumps to track deployment and maintenance</p>
+                <td colSpan={7} className="py-6">
+                  <EmptyState
+                    title={hasFilters ? 'No pumps match your filters' : 'No pumps registered'}
+                    description={hasFilters ? 'Try adjusting the filters.' : 'Register a pump to track deployment and maintenance.'}
+                    action={hasFilters
+                      ? <button onClick={resetFilters} className="text-sm font-medium" style={{ color: 'var(--color-primary)' }}>Clear filters</button>
+                      : canEdit
+                        ? <button onClick={openCreate} className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg" style={{ backgroundColor: 'var(--color-primary)' }}><Plus size={15} /> Register Pump</button>
+                        : undefined}
+                  />
                 </td>
               </tr>
             ) : pumps.map(p => (
@@ -881,18 +894,6 @@ export default function PumpShopPage() {
             ))}
           </tbody>
         </table></div>
-
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
-            <p className="text-xs text-gray-500">Page {page + 1} of {totalPages} · {total} total</p>
-            <div className="flex gap-2">
-              <button disabled={page === 0} onClick={() => setPage(p => p - 1)}
-                className="px-3 py-1.5 text-xs font-medium rounded-md border border-gray-200 disabled:opacity-40 hover:bg-gray-50 transition-colors">Previous</button>
-              <button disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)}
-                className="px-3 py-1.5 text-xs font-medium rounded-md border border-gray-200 disabled:opacity-40 hover:bg-gray-50 transition-colors">Next</button>
-            </div>
-          </div>
-        )}
       </div>
 
       {formOpen && (
@@ -911,6 +912,6 @@ export default function PumpShopPage() {
           canEdit={canEdit}
         />
       )}
-    </div>
+    </ListShell>
   )
 }

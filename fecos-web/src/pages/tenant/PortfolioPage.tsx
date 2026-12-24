@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   Building2, X, ChevronRight, FlaskConical, CalendarDays,
-  ClipboardList, AlertTriangle, CheckCircle, Clock, Search,
+  ClipboardList, AlertTriangle, CheckCircle, Search,
   Pause, Ban, PlayCircle, UserCircle, Phone, Mail,
 } from 'lucide-react'
 import { clientsApi, type ClientRecord } from '@/api/clients'

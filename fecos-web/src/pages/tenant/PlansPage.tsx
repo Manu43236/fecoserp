@@ -97,18 +97,6 @@ const lineSchema = z.object({
 type LineFormData = z.infer<typeof lineSchema>
 
 
-function LevelBar({ pct }: { pct: number }) {
-  const color = pct >= 60 ? '#10b981' : pct >= 30 ? '#f59e0b' : '#ef4444'
-  return (
-    <div className="flex items-center gap-2 mt-1">
-      <div className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
-        <div className="h-full rounded-full" style={{ width: `${Math.min(pct, 100)}%`, backgroundColor: color }} />
-      </div>
-      <span className="text-xs font-semibold tabular-nums" style={{ color, minWidth: 40 }}>{pct.toFixed(2)}%</span>
-    </div>
-  )
-}
-
 function TankVisual({ pct }: { pct: number }) {
   const idRef = useRef(`tank-${Math.random().toString(36).slice(2)}`)
   const id = idRef.current

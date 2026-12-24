@@ -8,6 +8,8 @@ import { Plus, X, Warehouse, ChevronRight, Pencil, Trash2 } from 'lucide-react'
 import { yardsApi, type YardRecord, type YardPayload } from '@/api/yards'
 import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
 import { BulkUploadButton } from '@/components/ui/BulkUploadButton'
+import { ListShell, ListPager, SearchInput, EmptyState } from '@/components/ui'
+import { useDebounce } from '@/hooks/useDebounce'
 import { useAuthStore, hasAnyRole } from '@/store/authStore'
 
 const PAGE_SIZE = 20
@@ -220,9 +222,10 @@ export default function YardsPage() {
   const [editing, setEditing]       = useState<YardRecord | undefined>()
   const [selected, setSelected]     = useState<YardRecord | undefined>()
 
+  const debouncedSearch = useDebounce(search)
   const { data, isLoading } = useQuery({
-    queryKey: ['yards', page, search],
-    queryFn: () => yardsApi.list({ page, size: PAGE_SIZE, ...(search ? { search } : {}) }),
+    queryKey: ['yards', page, debouncedSearch],
+    queryFn: () => yardsApi.list({ page, size: PAGE_SIZE, ...(debouncedSearch ? { search: debouncedSearch } : {}) }),
   })
 
   const allYards   = data?.data?.data?.content       ?? []
@@ -233,56 +236,57 @@ export default function YardsPage() {
   function openCreate() { setEditing(undefined); setSelected(undefined); setFormOpen(true) }
   function openEdit(y: YardRecord) { setEditing(y); setSelected(undefined); setFormOpen(true) }
 
-  return (
-    <div className="p-6 space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">Yards</h1>
-          <p className="text-sm text-gray-500 mt-0.5">{total} yard{total !== 1 ? 's' : ''}</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <input
-            value={search}
-            onChange={e => { setSearch(e.target.value); setPage(0) }}
-            placeholder="Search yards…"
-            className="w-48 h-9 px-3 text-sm rounded-lg border border-gray-200 outline-none transition focus:ring-2"
-          />
-          <div className="w-36">
-            <SearchableDropdown
-              options={ACTIVE_FILTER_OPTIONS}
-              value={activeFilter}
-              onChange={v => setActiveFilter(v)}
-              placeholder="All"
-              showClear
-            />
-          </div>
-          {canEdit && (
-            <>
-              <BulkUploadButton
-                label="Bulk Upload"
-                accept=".csv,.xlsx"
-                templateHeaders={['name', 'location', 'isActive']}
-                templateFilename="yards_template.csv"
-                templateSampleRow={['Midland Yard', 'Midland, TX', 'true']}
-                notes={[
-                  'Download the template and open it in Excel or Google Sheets.',
-                  'Upload as .csv or .xlsx.',
-                  'name is required and must be unique; location is optional.',
-                  'isActive accepts true/false (defaults to true if blank).',
-                ]}
-                onUpload={yardsApi.bulkCreate}
-                onSuccess={() => qc.invalidateQueries({ queryKey: ['yards'] })}
-              />
-              <button onClick={openCreate}
-                className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg transition"
-                style={{ backgroundColor: 'var(--color-primary)' }}>
-                <Plus size={15} /> Create Yard
-              </button>
-            </>
-          )}
-        </div>
-      </div>
+  const hasFilters = !!(search || activeFilter)
+  function resetFilters() { setSearch(''); setActiveFilter(''); setPage(0) }
 
+  return (
+    <ListShell
+      title="Yards"
+      subtitle={`${total} yard${total !== 1 ? 's' : ''}`}
+      actions={canEdit && (
+        <>
+          <BulkUploadButton
+            label="Bulk Upload"
+            accept=".csv,.xlsx"
+            templateHeaders={['name', 'location', 'isActive']}
+            templateFilename="yards_template.csv"
+            templateSampleRow={['Midland Yard', 'Midland, TX', 'true']}
+            notes={[
+              'Download the template and open it in Excel or Google Sheets.',
+              'Upload as .csv or .xlsx.',
+              'name is required and must be unique; location is optional.',
+              'isActive accepts true/false (defaults to true if blank).',
+            ]}
+            onUpload={yardsApi.bulkCreate}
+            onSuccess={() => qc.invalidateQueries({ queryKey: ['yards'] })}
+          />
+          <button onClick={openCreate}
+            className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg transition"
+            style={{ backgroundColor: 'var(--color-primary)' }}>
+            <Plus size={15} /> Create Yard
+          </button>
+        </>
+      )}
+      filters={<>
+        <SearchInput value={search} onChange={v => { setSearch(v); setPage(0) }} placeholder="Search yards…" className="w-48" />
+        <div className="w-36">
+          <SearchableDropdown
+            options={ACTIVE_FILTER_OPTIONS}
+            value={activeFilter}
+            onChange={v => setActiveFilter(v ?? '')}
+            placeholder="All"
+            showClear
+          />
+        </div>
+        {hasFilters && (
+          <button onClick={resetFilters} className="text-xs font-medium text-gray-500 hover:text-gray-700 px-2 py-1 transition-colors">
+            Clear
+          </button>
+        )}
+      </>}
+      topPager={<ListPager compact page={page} totalPages={totalPages} total={total} onChange={setPage} />}
+      bottomPager={<ListPager page={page} totalPages={totalPages} total={total} onChange={setPage} />}
+    >
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
         <div className="overflow-x-auto"><table className="w-full text-sm">
           <thead>
@@ -301,10 +305,16 @@ export default function YardsPage() {
               ))
             ) : yards.length === 0 ? (
               <tr>
-                <td colSpan={4} className="px-4 py-14 text-center">
-                  <Warehouse size={32} className="mx-auto text-gray-300 mb-3" />
-                  <p className="text-sm text-gray-500 font-medium">No yards yet</p>
-                  <p className="text-xs text-gray-400 mt-1">Create a yard to group warehouses, techs, and drivers</p>
+                <td colSpan={4} className="py-6">
+                  <EmptyState
+                    title={hasFilters ? 'No yards match your filters' : 'No yards yet'}
+                    description={hasFilters ? 'Try adjusting the search or filter.' : 'Create a yard to group warehouses, techs, and drivers.'}
+                    action={hasFilters
+                      ? <button onClick={resetFilters} className="text-sm font-medium" style={{ color: 'var(--color-primary)' }}>Clear filters</button>
+                      : canEdit
+                        ? <button onClick={openCreate} className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-lg" style={{ backgroundColor: 'var(--color-primary)' }}><Plus size={15} /> Create Yard</button>
+                        : undefined}
+                  />
                 </td>
               </tr>
             ) : yards.map(y => (
@@ -319,18 +329,6 @@ export default function YardsPage() {
             ))}
           </tbody>
         </table></div>
-
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
-            <p className="text-xs text-gray-500">Page {page + 1} of {totalPages} · {total} total</p>
-            <div className="flex gap-2">
-              <button disabled={page === 0} onClick={() => setPage(p => p - 1)}
-                className="px-3 py-1.5 text-xs font-medium rounded-md border border-gray-200 disabled:opacity-40 hover:bg-gray-50 transition-colors">Previous</button>
-              <button disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)}
-                className="px-3 py-1.5 text-xs font-medium rounded-md border border-gray-200 disabled:opacity-40 hover:bg-gray-50 transition-colors">Next</button>
-            </div>
-          </div>
-        )}
       </div>
 
       {formOpen && (
@@ -349,6 +347,6 @@ export default function YardsPage() {
           canDelete={canDelete}
         />
       )}
-    </div>
+    </ListShell>
   )
 }

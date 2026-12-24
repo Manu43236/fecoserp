@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { X, Plus, FlaskConical, ChevronRight, CheckCircle2, XCircle, Clock, TestTube } from 'lucide-react'
+import { X, Plus, FlaskConical, ChevronRight, CheckCircle2, XCircle, TestTube } from 'lucide-react'
+import { ListPager } from '@/components/ui'
 import toast from 'react-hot-toast'
 import { formatDateTime } from '@/utils/format'
 import { rawQcApi } from '@/api/rawQc'
@@ -436,7 +437,7 @@ export default function RawMaterialQcPage() {
       </div>
 
       {/* Tabs */}
-      <div className="bg-white px-6 shrink-0" style={{ borderBottom: '1px solid rgba(0,0,0,0.07)' }}>
+      <div className="bg-white px-6 shrink-0 flex items-center justify-between gap-3" style={{ borderBottom: '1px solid rgba(0,0,0,0.07)' }}>
         <div className="flex gap-1">
           {STATUS_TABS.map(tab => (
             <button key={tab.value}
@@ -450,6 +451,7 @@ export default function RawMaterialQcPage() {
             </button>
           ))}
         </div>
+        <ListPager compact page={page} totalPages={pages} total={total} onChange={setPage} />
       </div>
 
       {/* Table */}
@@ -494,20 +496,14 @@ export default function RawMaterialQcPage() {
             </tbody>
           </table></div>
         </div>
-
-        {/* Pagination */}
-        {pages > 1 && (
-          <div className="flex items-center justify-between mt-4 text-sm text-gray-500">
-            <span>Page {page + 1} of {pages}</span>
-            <div className="flex gap-2">
-              <button onClick={() => setPage(p => p - 1)} disabled={page === 0}
-                className="px-3 py-1.5 rounded-lg border border-gray-200 disabled:opacity-40 hover:bg-gray-50">Prev</button>
-              <button onClick={() => setPage(p => p + 1)} disabled={page >= pages - 1}
-                className="px-3 py-1.5 rounded-lg border border-gray-200 disabled:opacity-40 hover:bg-gray-50">Next</button>
-            </div>
-          </div>
-        )}
       </div>
+
+      {/* Sticky footer pagination */}
+      {pages > 1 && (
+        <div className="bg-white px-6 py-3 shrink-0" style={{ borderTop: '1px solid rgba(0,0,0,0.07)' }}>
+          <ListPager page={page} totalPages={pages} total={total} onChange={setPage} />
+        </div>
+      )}
 
       {/* Drawer */}
       {selectedId && (

@@ -24,8 +24,9 @@ public class TankController {
             @RequestParam(defaultValue = "0")  int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) TankStatus status,
-            @RequestParam(required = false) TankOwner owner) {
-        return ResponseEntity.ok(ApiResponse.ok("Tanks retrieved", tankService.list(status, owner, page, size)));
+            @RequestParam(required = false) TankOwner owner,
+            @RequestParam(required = false) String search) {
+        return ResponseEntity.ok(ApiResponse.ok("Tanks retrieved", tankService.list(status, owner, search, page, size)));
     }
 
     @GetMapping("/{id}")
