@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:fecos_mobile/app/data/models/user_model.dart';
 import 'package:fecos_mobile/app/theme/app_theme.dart';
 import 'package:fecos_mobile/app/widgets/fecos_dialog.dart';
 import 'package:fecos_mobile/app/widgets/fecos_snackbar.dart';
@@ -70,22 +71,30 @@ class ProfileView extends GetView<ProfileController> {
                       color: AppColors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      _roleLabel(user?.role.name),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primary,
-                      ),
-                    ),
+                  const SizedBox(height: 8),
+                  // P1 — show every role the user holds, not just the primary.
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: _roleLabels(user).map((label) {
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          label,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      );
+                    }).toList(),
                   ),
                 ],
               ),
@@ -238,11 +247,22 @@ class ProfileView extends GetView<ProfileController> {
     );
   }
 
-  String _roleLabel(String? role) => switch (role) {
-        'SERVICE_TECH' => 'Service Technician',
-        'TRUCK_DRIVER' => 'Truck Driver',
-        'ACCOUNT_REP' => 'Account Representative',
-        _ => role ?? 'Field Staff',
+  List<String> _roleLabels(UserModel? user) {
+    final roles = user == null
+        ? const <UserRole>[]
+        : (user.mobileRoles.isNotEmpty ? user.mobileRoles : [user.role]);
+    if (roles.isEmpty) return ['Field Staff'];
+    return roles.map(_roleName).toList();
+  }
+
+  String _roleName(UserRole r) => switch (r) {
+        UserRole.serviceTech => 'Service Technician',
+        UserRole.truckDriver => 'Truck Driver',
+        UserRole.accountRep => 'Account Representative',
+        UserRole.admin => 'Admin',
+        UserRole.manager => 'Manager',
+        UserRole.labTech => 'Lab Technician',
+        UserRole.superAdmin => 'Super Admin',
       };
 }
 

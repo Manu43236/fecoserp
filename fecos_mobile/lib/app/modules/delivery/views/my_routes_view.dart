@@ -337,22 +337,26 @@ class _RouteCard extends StatelessWidget {
   final RouteModel route;
   final bool overdue;
 
-  Color get _color => switch (route.status) {
-        'IN_PROGRESS' => AppColors.warning,
-        'DISPATCHED' => AppColors.info,
-        'COMPLETED' => AppColors.success,
-        'CANCELLED' => AppColors.danger,
-        _ => AppColors.textHint,
-      };
+  Color get _color => route.isPartiallyCompleted
+      ? AppColors.warning
+      : switch (route.status) {
+          'IN_PROGRESS' => AppColors.warning,
+          'DISPATCHED' => AppColors.info,
+          'COMPLETED' => AppColors.success,
+          'CANCELLED' => AppColors.danger,
+          _ => AppColors.textHint,
+        };
 
-  String get _statusLabel => switch (route.status) {
-        'PLANNED' => 'Planned',
-        'DISPATCHED' => 'Dispatched',
-        'IN_PROGRESS' => 'In Progress',
-        'COMPLETED' => 'Completed',
-        'CANCELLED' => 'Cancelled',
-        _ => route.status,
-      };
+  String get _statusLabel => route.isPartiallyCompleted
+      ? 'Partially Completed'
+      : switch (route.status) {
+          'PLANNED' => 'Planned',
+          'DISPATCHED' => 'Dispatched',
+          'IN_PROGRESS' => 'In Progress',
+          'COMPLETED' => 'Completed',
+          'CANCELLED' => 'Cancelled',
+          _ => route.status,
+        };
 
   // Distinct client · lease labels across the route's stops (where the run goes).
   String? get _location {

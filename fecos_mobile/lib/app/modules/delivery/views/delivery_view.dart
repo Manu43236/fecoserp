@@ -46,9 +46,11 @@ class DeliveryView extends GetView<DeliveryController> {
           final r = controller.route.value;
           if (r == null || controller.isLoading.value) return const SizedBox.shrink();
 
-          // All stops done but route still IN_PROGRESS → complete route
-          if (r.status == 'IN_PROGRESS' && r.stops.isNotEmpty &&
-              r.stops.every((s) => !s.isPending)) {
+          // P0-2 — an IN_PROGRESS route must always have a way out (no deadlock).
+          // Complete is available once no stop is still pending, OR when the
+          // route has no stops at all (otherwise it would be stuck forever).
+          if (r.status == 'IN_PROGRESS' &&
+              (r.stops.isEmpty || r.stops.every((s) => !s.isPending))) {
             return _StickyButton(
               label: 'Complete Route',
               icon: Icons.flag_rounded,
@@ -62,6 +64,13 @@ class DeliveryView extends GetView<DeliveryController> {
           // Startable when dispatched by the office OR self-claimed (still Planned).
           if (r.status != 'DISPATCHED' && r.status != 'PLANNED') {
             return const SizedBox.shrink();
+          }
+
+          // P0-2 — a route with no stops can't be started (nothing to deliver).
+          if (r.stops.isEmpty) {
+            return const _BlockedStart(
+              message: 'This route has no stops. Add stops before starting.',
+            );
           }
 
           // Only one route can run at a time — grey out Start if another is active.
@@ -272,21 +281,25 @@ class _RouteHeader extends StatelessWidget {
   const _RouteHeader({required this.route});
   final RouteModel route;
 
-  Color get _statusColor => switch (route.status) {
-        'COMPLETED'   => AppColors.success,
-        'CANCELLED'   => AppColors.danger,
-        'IN_PROGRESS' => AppColors.warning,
-        _             => AppColors.info,
-      };
+  Color get _statusColor => route.isPartiallyCompleted
+      ? AppColors.warning
+      : switch (route.status) {
+          'COMPLETED'   => AppColors.success,
+          'CANCELLED'   => AppColors.danger,
+          'IN_PROGRESS' => AppColors.warning,
+          _             => AppColors.info,
+        };
 
-  String get _statusLabel => switch (route.status) {
-        'PLANNED'     => 'Planned',
-        'DISPATCHED'  => 'Dispatched',
-        'IN_PROGRESS' => 'In Progress',
-        'COMPLETED'   => 'Completed',
-        'CANCELLED'   => 'Cancelled',
-        _             => route.status,
-      };
+  String get _statusLabel => route.isPartiallyCompleted
+      ? 'Partially Completed'
+      : switch (route.status) {
+          'PLANNED'     => 'Planned',
+          'DISPATCHED'  => 'Dispatched',
+          'IN_PROGRESS' => 'In Progress',
+          'COMPLETED'   => 'Completed',
+          'CANCELLED'   => 'Cancelled',
+          _             => route.status,
+        };
 
   @override
   Widget build(BuildContext context) => Container(
@@ -736,7 +749,9 @@ class _StartRouteSheetState extends State<_StartRouteSheet> {
     'Hazmat placards',
   ];
 
-  final _passed = List<bool>.filled(5, true);
+  // P1 — pre-trip must NOT be pre-checked. null = not answered yet; the driver
+  // has to actively mark each item Pass or Fail before the route can start.
+  final _passed = List<bool?>.filled(5, null);
   final _notesController = TextEditingController();
   late final Map<String, TextEditingController> _qtyControllers;
   Map<String, double> _available = {}; // productId → current stock at warehouse
@@ -807,6 +822,7 @@ class _StartRouteSheetState extends State<_StartRouteSheet> {
   }
 
   bool get _hasAnyFail => _passed.contains(false);
+  bool get _allAnswered => !_passed.contains(null);
 
   String _fmt(double qty) =>
       qty % 1 == 0 ? qty.toInt().toString() : qty.toString();
@@ -916,9 +932,18 @@ class _StartRouteSheetState extends State<_StartRouteSheet> {
                   ..._checkItems.asMap().entries.map((e) => _ToggleRow(
                         label: e.value,
                         passed: _passed[e.key],
-                        onTap: () =>
-                            setState(() => _passed[e.key] = !_passed[e.key]),
+                        onTap: () => setState(() => _passed[e.key] =
+                            _passed[e.key] == null ? true : !_passed[e.key]!),
                       )),
+                  if (!_allAnswered)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Check each item (Pass or Fail) before starting.',
+                        style: TextStyle(
+                            fontSize: 12, color: AppColors.textSecondary),
+                      ),
+                    ),
                   if (_hasAnyFail) ...[
                     const SizedBox(height: 8),
                     TextField(
@@ -1024,8 +1049,9 @@ class _StartRouteSheetState extends State<_StartRouteSheet> {
               padding: EdgeInsets.fromLTRB(20, 8, 20, bottomPad > 0 ? 8 : 16),
               child: Obx(() {
                 final blocked = _stockLoaded && _hasZeroStock;
+                final notReady = blocked || !_allAnswered;
                 return FilledButton.icon(
-                    onPressed: (widget.controller.isUpdating.value || blocked)
+                    onPressed: (widget.controller.isUpdating.value || notReady)
                         ? null
                         : _submit,
                     icon: widget.controller.isUpdating.value
@@ -1035,7 +1061,12 @@ class _StartRouteSheetState extends State<_StartRouteSheet> {
                             child: CircularProgressIndicator(
                                 strokeWidth: 2, color: Colors.white))
                         : const Icon(Icons.play_arrow_rounded, size: 20),
-                    label: Text(blocked ? 'Out of stock' : 'Start Route',
+                    label: Text(
+                        blocked
+                            ? 'Out of stock'
+                            : !_allAnswered
+                                ? 'Complete pre-trip check'
+                                : 'Start Route',
                         style: const TextStyle(
                             fontSize: 16, fontWeight: FontWeight.w700)),
                     style: FilledButton.styleFrom(
@@ -1063,54 +1094,76 @@ class _StartRouteSheetState extends State<_StartRouteSheet> {
 class _ToggleRow extends StatelessWidget {
   const _ToggleRow(
       {required this.label, required this.passed, required this.onTap});
-  final String label;
-  final bool passed;
+  final String label; // null = not yet answered
+  final bool? passed;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(label,
-                  style: const TextStyle(
-                      fontSize: 14, color: AppColors.textPrimary)),
-            ),
-            GestureDetector(
-              onTap: onTap,
-              child: Container(
-                width: 56,
-                height: 28,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  color: passed ? AppColors.success : AppColors.danger,
-                ),
-                alignment:
-                    passed ? Alignment.centerRight : Alignment.centerLeft,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Container(
-                  width: 20,
-                  height: 20,
-                  decoration: const BoxDecoration(
-                      color: Colors.white, shape: BoxShape.circle),
-                ),
+  Widget build(BuildContext context) {
+    final answered = passed != null;
+    final isPass = passed == true;
+    final trackColor = !answered
+        ? AppColors.border
+        : isPass
+            ? AppColors.success
+            : AppColors.danger;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(label,
+                style: const TextStyle(
+                    fontSize: 14, color: AppColors.textPrimary)),
+          ),
+          GestureDetector(
+            onTap: onTap,
+            child: Container(
+              width: 56,
+              height: 28,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                color: trackColor,
               ),
+              alignment: !answered
+                  ? Alignment.center
+                  : isPass
+                      ? Alignment.centerRight
+                      : Alignment.centerLeft,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: !answered
+                  ? const Text('?',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14))
+                  : Container(
+                      width: 20,
+                      height: 20,
+                      decoration: const BoxDecoration(
+                          color: Colors.white, shape: BoxShape.circle),
+                    ),
             ),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 32,
-              child: Text(
-                passed ? 'Pass' : 'FAIL',
-                style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: passed ? AppColors.success : AppColors.danger),
-              ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 36,
+            child: Text(
+              !answered
+                  ? 'Check'
+                  : isPass
+                      ? 'Pass'
+                      : 'FAIL',
+              style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: trackColor),
             ),
-          ],
-        ),
-      );
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 // ── Stop load section (inside sheet) ─────────────────────────────────────────

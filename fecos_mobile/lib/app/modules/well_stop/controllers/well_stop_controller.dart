@@ -409,52 +409,7 @@ class WellStopController extends GetxController {
     }
 
     if (!_connectivity.isOnline.value) {
-      try {
-        // Save signature PNG to device so SyncService can upload it later
-        final dir = await getApplicationDocumentsDirectory();
-        final sigPath =
-            '${dir.path}/sig_${visitId}_${stopId}_${DateTime.now().millisecondsSinceEpoch}.png';
-        await File(sigPath).writeAsBytes(sigBytes);
-
-        await _db.into(_db.syncQueue).insert(SyncQueueCompanion.insert(
-          entityType: 'well-stop-report',
-          entityId:   '$visitId-$stopId',
-          operation:  'CREATE',
-          payload:    jsonEncode({
-            'visitId':              visitId,
-            'stopId':               stopId,
-            'performedAt':          performedAt.toUtc().toIso8601String(),
-            'gpsLat':               gpsLat.value,
-            'gpsLng':               gpsLng.value,
-            'gpsCapturedAt':        gpsCapturedAt?.toUtc().toIso8601String(),
-            'localPhotoPath':       photoFile.value?.path,
-            'localSamplePhotoPath': samplePhotoFile.value?.path,
-            'localSignaturePath':   sigPath,
-            'signerName':           signerName.text.trim(),
-            'signedAt':             DateTime.now().toUtc().toIso8601String(),
-            'soar':                 soar.value,
-            'soarNote':             soar.value ? soarNote.text.trim() : null,
-            'sampleType':           sampleTypeName,
-            'sampleNotes':          sampleNotes.text.trim().isEmpty ? null : sampleNotes.text.trim(),
-            'sendToLab':            sendToLab.value,
-            'sampleCustodyCode':    custodyCode,
-            'notes':                notes.text.trim().isEmpty ? null : notes.text.trim(),
-            'lines':                planLines.map((l) => l.toJson()).toList(),
-          }),
-        ));
-        Get.find<SyncService>().pendingCount.value++;
-        await Get.find<ServiceVisitController>().markStopReported(visitId, stopId);
-
-        isSubmitting.value = false;
-        Get.back(result: true);
-        FecosSnackbar.success('Saved Offline',
-            custodyCode != null
-                ? 'Saved — write $custodyCode on the bottle. Will sync when connected.'
-                : 'Report saved — will sync when connected');
-      } on Exception catch (e) {
-        isSubmitting.value = false;
-        FecosSnackbar.error('Save Failed', 'Could not save offline: ${e.toString()}');
-      }
+      await _saveOffline(sigBytes, custodyCode, sampleTypeName);
       return;
     }
 
@@ -506,10 +461,77 @@ class WellStopController extends GetxController {
               ? 'Saved — write $custodyCode on the bottle.'
               : 'Well stop report saved.');
     } on dio_pkg.DioException catch (e) {
+      // No response = timeout / dropped connection. Don't lose the report —
+      // fall back to the offline queue so it syncs when the network recovers.
+      if (e.response == null) {
+        await _saveOffline(sigBytes, custodyCode, sampleTypeName,
+            dueToTimeout: true);
+        return;
+      }
       FecosSnackbar.error('Submit Failed',
           e.response?.data?['error'] as String? ?? e.message ?? 'Unknown error');
     } finally {
       isSubmitting.value = false;
+    }
+  }
+
+  // Persist the report to the offline sync queue. Shared by the offline path
+  // and the online timeout fallback so a submit is never silently lost.
+  Future<void> _saveOffline(
+    List<int> sigBytes,
+    String? custodyCode,
+    String? sampleTypeName, {
+    bool dueToTimeout = false,
+  }) async {
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final sigPath =
+          '${dir.path}/sig_${visitId}_${stopId}_${DateTime.now().millisecondsSinceEpoch}.png';
+      await File(sigPath).writeAsBytes(sigBytes);
+
+      await _db.into(_db.syncQueue).insert(SyncQueueCompanion.insert(
+            entityType: 'well-stop-report',
+            entityId: '$visitId-$stopId',
+            operation: 'CREATE',
+            payload: jsonEncode({
+              'visitId': visitId,
+              'stopId': stopId,
+              'performedAt': performedAt.toUtc().toIso8601String(),
+              'gpsLat': gpsLat.value,
+              'gpsLng': gpsLng.value,
+              'gpsCapturedAt': gpsCapturedAt?.toUtc().toIso8601String(),
+              'localPhotoPath': photoFile.value?.path,
+              'localSamplePhotoPath': samplePhotoFile.value?.path,
+              'localSignaturePath': sigPath,
+              'signerName': signerName.text.trim(),
+              'signedAt': DateTime.now().toUtc().toIso8601String(),
+              'soar': soar.value,
+              'soarNote': soar.value ? soarNote.text.trim() : null,
+              'sampleType': sampleTypeName,
+              'sampleNotes': sampleNotes.text.trim().isEmpty
+                  ? null
+                  : sampleNotes.text.trim(),
+              'sendToLab': sendToLab.value,
+              'sampleCustodyCode': custodyCode,
+              'notes': notes.text.trim().isEmpty ? null : notes.text.trim(),
+              'lines': planLines.map((l) => l.toJson()).toList(),
+            }),
+          ));
+      Get.find<SyncService>().pendingCount.value++;
+      await Get.find<ServiceVisitController>().markStopReported(visitId, stopId);
+
+      isSubmitting.value = false;
+      Get.back(result: true);
+      FecosSnackbar.success(
+          'Saved Offline',
+          dueToTimeout
+              ? 'Network timed out — report saved and will sync when connected.'
+              : custodyCode != null
+                  ? 'Saved — write $custodyCode on the bottle. Will sync when connected.'
+                  : 'Report saved — will sync when connected');
+    } on Exception catch (e) {
+      isSubmitting.value = false;
+      FecosSnackbar.error('Save Failed', 'Could not save offline: $e');
     }
   }
 

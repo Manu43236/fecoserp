@@ -157,7 +157,7 @@ function TruckCombobox({ value, onChange, vehicles }: {
 const routeSchema = z.object({
   driverId:    z.string().optional().or(z.literal('')),
   truckNumber: z.string().optional().or(z.literal('')),
-  warehouseId: z.string().optional().or(z.literal('')),
+  warehouseId: z.string().min(1, 'Dispatch warehouse is required'),
   routeDate:   z.string().min(1, 'Date is required'),
   status:      z.enum(['PLANNED', 'DISPATCHED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']),
   notes:       z.string().optional().or(z.literal('')),
@@ -379,17 +379,18 @@ function RouteFormPanel({ open, onClose, route, initialDate, driverOptions }: {
             {/* Warehouse */}
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
-                Dispatch Warehouse
+                Dispatch Warehouse <span className="text-red-500">*</span>
                 <span className="ml-1 text-gray-400 font-normal normal-case">(for inventory deduction)</span>
               </label>
               <SearchableDropdown
                 value={watch('warehouseId') || null}
-                onChange={v => setValue('warehouseId', v ?? '')}
+                onChange={v => setValue('warehouseId', v ?? '', { shouldValidate: true })}
                 options={warehouseOptions}
                 placeholder="Select warehouse"
                 searchPlaceholder="Search warehouses…"
                 showClear={true}
               />
+              {errors.warehouseId && <p className="text-red-500 text-xs">{errors.warehouseId.message}</p>}
             </div>
 
             {/* Stops (create only) — build the whole route in one go */}
@@ -493,8 +494,8 @@ function RouteFormPanel({ open, onClose, route, initialDate, driverOptions }: {
             {/* No warehouse — can't check stock, and the route won't be startable */}
             {!isEdit && !warehouseId && hasProductsEntered && (
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-1">
-                <p className="text-xs font-semibold text-amber-800">⚠ No pickup warehouse selected</p>
-                <p className="text-[11px] text-amber-700">Stock can't be checked, and drivers can't start this route until a warehouse is set. You can still save it.</p>
+                <p className="text-xs font-semibold text-amber-800">⚠ Select a pickup warehouse</p>
+                <p className="text-[11px] text-amber-700">A dispatch warehouse is required so stock can be checked and drivers can start this route.</p>
               </div>
             )}
 

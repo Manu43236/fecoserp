@@ -144,6 +144,15 @@ class RouteModel {
   bool get loadConfirmed => loadConfirmedAt != null;
   bool get preTripDone   => preTripConfirmedAt != null;
 
+  // P0-3 — a completed route where not every stop was delivered is shown as
+  // "Partially Completed". Derived (no backend enum) from the skipped/not-
+  // delivered stops. Needs loaded stops to judge, so falls back to the count.
+  bool get isPartiallyCompleted =>
+      status == 'COMPLETED' &&
+      (stops.isNotEmpty
+          ? stops.any((s) => s.isSkipped)
+          : completedStopCount < stopCount);
+
   RouteModel copyWith({
     String? status,
     List<RouteStop>? stops,

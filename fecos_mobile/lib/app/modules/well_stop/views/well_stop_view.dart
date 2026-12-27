@@ -63,7 +63,8 @@ class WellStopView extends GetView<WellStopController> {
               else if (controller.planLines.isEmpty)
                 _InfoCard(
                   icon: Icons.info_outline,
-                  message: 'No active treatment plan for this well.',
+                  message: 'No treatment program for this well. '
+                      'You can still record a visit-only report below.',
                 )
               else ...[
                 _label('TREATMENT LINES'),
@@ -260,6 +261,23 @@ class _TankCheckSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // P0-4 — when no tank is installed, don't render level/capacity fields
+    // (showing "—" or a 0% bar reads as a real-but-empty tank). Show a note.
+    final hasTank = line.tankSerial != null ||
+        line.tankCapacityGallons != null ||
+        line.estimatedLevelPct != null;
+    if (!hasTank) {
+      return Row(
+        children: [
+          Icon(Icons.propane_tank_outlined,
+              size: 16, color: Colors.grey[400]),
+          const SizedBox(width: 6),
+          Text('No tank installed',
+              style: TextStyle(color: Colors.grey[500], fontSize: 12)),
+        ],
+      );
+    }
+
     final tankLabel = line.tankSerial != null
         ? 'Tank: ${line.tankSerial}'
         : 'Tank: —';
@@ -1034,7 +1052,7 @@ class _SubmitButton extends GetView<WellStopController> {
           child: ElevatedButton(
             onPressed: controller.isSubmitting.value
                 ? null
-                : controller.submit,
+                : () => _handleSubmit(context, controller),
             style: ElevatedButton.styleFrom(
               backgroundColor: _primary,
               foregroundColor: Colors.white,
@@ -1056,6 +1074,42 @@ class _SubmitButton extends GetView<WellStopController> {
           ),
         ));
   }
+}
+
+// P0-4 — warn before submitting a report for a well with no treatment program,
+// so a visit-only report is a deliberate choice, not an accident.
+Future<void> _handleSubmit(
+    BuildContext context, WellStopController controller) async {
+  if (controller.planLines.isEmpty) {
+    final proceed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        icon: const Icon(Icons.info_outline, color: _primary, size: 30),
+        title: const Text('No treatment program'),
+        content: const Text(
+          'This well has no treatment program. Submit a visit-only report '
+          'with no treatment lines?',
+          textAlign: TextAlign.center,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: _primary, foregroundColor: Colors.white),
+            child: const Text('Submit'),
+          ),
+        ],
+      ),
+    );
+    if (proceed != true) return;
+  }
+  await controller.submit();
 }
 
 // ── Shared widgets ────────────────────────────────────────────────────────────

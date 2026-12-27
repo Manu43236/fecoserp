@@ -35,6 +35,36 @@ bool _isMissed(MyVisit v) {
   return d.isBefore(DateTime(today.year, today.month, today.day));
 }
 
+// P0-1 — a visit cannot be completed while any well is still unreported.
+// Returns true if the caller may proceed with completion.
+Future<bool> _guardPendingWells(BuildContext context, MyVisit visit) async {
+  final unreported = visit.stops.where((s) => !s.hasReport).length;
+  if (unreported == 0) return true;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      shape:
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      icon: const Icon(Icons.pending_actions_rounded,
+          color: AppColors.warning, size: 32),
+      title: const Text('Wells still pending'),
+      content: Text(
+        '$unreported well${unreported == 1 ? '' : 's'} still '
+        'need${unreported == 1 ? 's' : ''} a report. '
+        'Finish every well before completing this visit.',
+        textAlign: TextAlign.center,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
+  return false;
+}
+
 // ── Root view ─────────────────────────────────────────────────────────────────
 
 class ServiceVisitView extends GetView<ServiceVisitController> {
@@ -177,6 +207,21 @@ class _TodayTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Column(
+      children: [
+        // P0-5 — overdue (prior-day open) visits surfaced above Today so they
+        // are never hidden by the date-scoped Today list.
+        Obx(() {
+          final overdue = ctrl.overdueVisits;
+          if (overdue.isEmpty || !ctrl.isToday) return const SizedBox.shrink();
+          return _OverdueBanner(ctrl: ctrl, visits: overdue.toList());
+        }),
+        Expanded(child: _buildList(context)),
+      ],
+    );
+  }
+
+  Widget _buildList(BuildContext context) {
     return Obx(() => switch (ctrl.state.value) {
           AsyncLoading() =>
             const FecosListShimmer(itemCount: 4, itemHeight: 88),
@@ -209,6 +254,126 @@ class _TodayTab extends StatelessWidget {
             ),
           _ => const SizedBox(),
         });
+  }
+}
+
+// ── Overdue banner (P0-5) ─────────────────────────────────────────────────────
+
+class _OverdueBanner extends StatelessWidget {
+  const _OverdueBanner({required this.ctrl, required this.visits});
+  final ServiceVisitController ctrl;
+  final List<MyVisit> visits;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.warning.withValues(alpha: 0.12),
+      child: InkWell(
+        onTap: () => _showOverdueSheet(context),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Row(
+            children: [
+              const Icon(Icons.history_toggle_off_rounded,
+                  size: 20, color: AppColors.warning),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '${visits.length} overdue visit${visits.length == 1 ? '' : 's'} '
+                  'from earlier days still open',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.warning,
+                  ),
+                ),
+              ),
+              const Text('View',
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.warning)),
+              const Icon(Icons.chevron_right_rounded,
+                  size: 18, color: AppColors.warning),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showOverdueSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => DraggableScrollableSheet(
+        initialChildSize: 0.6,
+        minChildSize: 0.35,
+        maxChildSize: 0.95,
+        expand: false,
+        builder: (_, scrollController) => Container(
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: Column(
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+                child: Row(
+                  children: [
+                    Icon(Icons.history_toggle_off_rounded,
+                        size: 18, color: AppColors.warning),
+                    SizedBox(width: 8),
+                    Text('Overdue Visits',
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary)),
+                  ],
+                ),
+              ),
+              const Divider(height: 1, color: AppColors.border),
+              Expanded(
+                child: Obx(() {
+                  final items = ctrl.overdueVisits;
+                  if (items.isEmpty) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(32),
+                        child: Text('All caught up — no overdue visits',
+                            style: TextStyle(color: AppColors.textSecondary)),
+                      ),
+                    );
+                  }
+                  return ListView.separated(
+                    controller: scrollController,
+                    padding: const EdgeInsets.all(16),
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (_, i) => _VisitCard(
+                      visit: items[i],
+                      isQueued: ctrl.queuedVisitIds.contains(items[i].id),
+                      isMissed: true,
+                    ),
+                  );
+                }),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -292,10 +457,9 @@ class _HistoryTabState extends State<_HistoryTab>
   Timer? _debounce;
 
   static const _dateChips = ['This Week', 'This Month', '3 Months', 'All'];
+  // P1 — History is for finished visits only; open statuses live in the
+  // Today / Upcoming / Overdue surfaces.
   static const _statusOptions = <String?, String>{
-    null: 'All',
-    'SCHEDULED': 'Scheduled',
-    'IN_PROGRESS': 'In Progress',
     'COMPLETED': 'Completed',
     'CANCELLED': 'Cancelled',
   };
@@ -329,6 +493,19 @@ class _HistoryTabState extends State<_HistoryTab>
 
   void _setStatus(String? status) {
     widget.ctrl.historyStatus.value = status;
+    widget.ctrl.loadHistory(reset: true);
+  }
+
+  bool get _filtersActive =>
+      widget.ctrl.historySearch.value.isNotEmpty ||
+      widget.ctrl.historyStatus.value != 'COMPLETED' ||
+      widget.ctrl.historyDateChip.value != 'This Week';
+
+  void _clearFilters() {
+    _searchCtrl.clear();
+    widget.ctrl.historySearch.value = '';
+    widget.ctrl.historyStatus.value = 'COMPLETED';
+    widget.ctrl.historyDateChip.value = 'This Week';
     widget.ctrl.loadHistory(reset: true);
   }
 
@@ -469,6 +646,24 @@ class _HistoryTabState extends State<_HistoryTab>
                       }).toList(),
                     ),
                   )),
+              // Clear-filter affordance (P0-6) — only when a filter is active.
+              Obx(() => _filtersActive
+                  ? Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: _clearFilters,
+                        icon: const Icon(Icons.filter_alt_off_outlined,
+                            size: 16),
+                        label: const Text('Clear filters'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.primary,
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(0, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink()),
             ],
           ),
         ),
@@ -1052,6 +1247,8 @@ class _VisitDetailViewState extends State<_VisitDetailView> {
 
   Future<void> _completeVisit() async {
     if (!mounted) return;
+    if (!await _guardPendingWells(context, _visit)) return;
+    if (!mounted) return;
     final ctrl = Get.find<ServiceVisitController>();
     final updated = await ctrl.completeVisit(_visit.id);
     if (updated != null && mounted) setState(() => _visit = updated);
@@ -1098,6 +1295,8 @@ class _WellsBottomSheetState extends State<_WellsBottomSheet> {
   }
 
   Future<void> _completeVisit() async {
+    if (!await _guardPendingWells(context, _visit)) return;
+    if (!mounted) return;
     final ctrl = Get.find<ServiceVisitController>();
     final updated = await ctrl.completeVisit(_visit.id);
     if (updated != null && mounted) setState(() => _visit = updated);

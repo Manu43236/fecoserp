@@ -124,21 +124,33 @@ class _StopDetailViewState extends State<StopDetailView> {
 
   Future<void> _submit() async {
     if (_photo == null || _position == null || _uploading) return;
-    setState(() => _uploading = true);
 
-    // Delivered can't exceed what was loaded onto the truck.
+    // P1 — validate delivered quantities before doing anything irreversible.
+    // Must be a valid number ≥ 0 and must not exceed what was loaded.
     final loadedByItem = <String, double>{
       for (final i in _stop.items)
         if (i.loadedQty != null) i.id: i.loadedQty!,
     };
-    final actualQtyMap = <String, double>{
-      for (final entry in _qtyControllers.entries)
-        entry.key: () {
-          final v = double.tryParse(entry.value.text) ?? 0.0;
-          final cap = loadedByItem[entry.key];
-          return cap != null && v > cap ? cap : v;
-        }()
-    };
+    final actualQtyMap = <String, double>{};
+    for (final item in _stop.items) {
+      final raw = _qtyControllers[item.id]!.text.trim();
+      final v = double.tryParse(raw);
+      final name = item.productName ?? 'product';
+      if (raw.isEmpty || v == null || v < 0) {
+        FecosSnackbar.warning(
+            'Invalid quantity', 'Enter a valid delivered amount for $name.');
+        return;
+      }
+      final cap = loadedByItem[item.id];
+      if (cap != null && v > cap) {
+        FecosSnackbar.warning('Too much',
+            'You can\'t deliver more than the ${_formatQty(cap)} ${item.unit} loaded for $name.');
+        return;
+      }
+      actualQtyMap[item.id] = v;
+    }
+
+    setState(() => _uploading = true);
     final notes = _notesController.text.trim().isEmpty ? null : _notesController.text.trim();
 
     // Offline path — queue locally, skip photo upload until connectivity returns

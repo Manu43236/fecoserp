@@ -114,6 +114,10 @@ class ServiceVisitController extends GetxController {
   final selectedDate    = Rx<DateTime>(DateTime.now());
   final queuedVisitIds  = <String>{}.obs;
 
+  // ── Overdue (P0-5) — visits before today still SCHEDULED/IN_PROGRESS.
+  // Surfaced as a banner on Today so prior pending work is never hidden.
+  final overdueVisits   = <MyVisit>[].obs;
+
   String get _cacheKey => 'my-visits-${_fmt(selectedDate.value)}';
 
   // ── Upcoming tab ──────────────────────────────────────────────────────
@@ -130,13 +134,41 @@ class ServiceVisitController extends GetxController {
 
   final historySearch   = ''.obs;
   final historyDateChip = 'This Week'.obs;
-  final historyStatus   = Rx<String?>(null);
+  // P1 — History shows finished visits only (open ones live in Today/Upcoming/
+  // Overdue), so default to COMPLETED instead of "all statuses".
+  final historyStatus   = Rx<String?>('COMPLETED');
 
   @override
   void onInit() {
     super.onInit();
     loadVisits();
-    ever(_connectivity.isOnline, (online) { if (online) loadVisits(); });
+    loadOverdue();
+    ever(_connectivity.isOnline, (online) {
+      if (online) {
+        loadVisits();
+        loadOverdue();
+      }
+    });
+  }
+
+  // Fetch prior-day visits still open. Online-only; non-fatal on failure so
+  // the banner simply doesn't appear rather than breaking the Today tab.
+  Future<void> loadOverdue() async {
+    if (!_connectivity.isOnline.value) return;
+    try {
+      final yesterday = DateTime.now().subtract(const Duration(days: 1));
+      final res = await _dio.get<Map<String, dynamic>>(
+        '/my-visits/history',
+        queryParameters: {'from': '2000-01-01', 'to': _fmt(yesterday), 'size': 100},
+      );
+      final d = res.data!['data'] as Map<String, dynamic>;
+      overdueVisits.value = (d['content'] as List)
+          .map((v) => MyVisit.fromJson(v as Map<String, dynamic>))
+          .where((v) => v.status == 'SCHEDULED' || v.status == 'IN_PROGRESS')
+          .toList();
+    } on Exception {
+      // non-fatal — overdue banner just won't render
+    }
   }
 
   Future<void> loadVisits({DateTime? date}) async {
@@ -283,6 +315,7 @@ class ServiceVisitController extends GetxController {
         data: {'status': 'IN_PROGRESS'},
       );
       await loadVisits();
+      await loadOverdue();
       final s = state.value;
       if (s is AsyncSuccess<List<MyVisit>>) {
         return s.data.firstWhereOrNull((v) => v.id == visitId);
@@ -313,6 +346,7 @@ class ServiceVisitController extends GetxController {
         data: {'status': 'COMPLETED'},
       );
       await loadVisits();
+      await loadOverdue();
       final s = state.value;
       if (s is AsyncSuccess<List<MyVisit>>) {
         return s.data.firstWhereOrNull((v) => v.id == visitId);

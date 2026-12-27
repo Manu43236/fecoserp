@@ -130,8 +130,26 @@ class _WrapUpViewState extends State<WrapUpView> {
                     _SummaryRow(
                         icon: Icons.cancel,
                         color: Colors.red,
-                        label: 'Skipped',
+                        label: 'Not delivered',
                         value: '$skipped stops'),
+                    if (skipped > 0 && delivered > 0) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.orange.withAlpha(30),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'This route will be marked Partially Completed.',
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.orange),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -145,6 +163,27 @@ class _WrapUpViewState extends State<WrapUpView> {
               ...route.stops
                   .where((s) => s.isCompleted)
                   .map((stop) => _StopSummaryCard(stop: stop, delivered: true)),
+              const SizedBox(height: 16),
+            ],
+
+            // Not-delivered stops with their reason (P0-3)
+            if (skipped > 0) ...[
+              Text('Not Delivered',
+                  style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 8),
+              ...route.stops.where((s) => s.isSkipped).map((stop) => Card(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    child: ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.cancel_outlined,
+                          size: 20, color: Colors.red),
+                      title: Text(stop.wellName ?? 'Stop #${stop.sequenceOrder}',
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600)),
+                      subtitle: Text(_skipLabel(stop.skipReason),
+                          style: const TextStyle(fontSize: 12)),
+                    ),
+                  )),
               const SizedBox(height: 16),
             ],
 
@@ -234,6 +273,15 @@ class _WrapUpViewState extends State<WrapUpView> {
     );
   }
 }
+
+String _skipLabel(String? reason) => switch (reason) {
+      'GATE_LOCKED' => 'Gate locked / no access',
+      'ROAD_BLOCKED' => 'Road blocked',
+      'CUSTOMER_REFUSED' => 'Customer refused',
+      'TANK_FULL' => 'Tank already full',
+      'OTHER' => 'Other',
+      _ => 'Not delivered',
+    };
 
 class _ReturnItem {
   const _ReturnItem({
