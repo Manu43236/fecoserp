@@ -57,9 +57,15 @@ public class LabController {
 
     @PostMapping("/samples/{id}/receive")
     @PreAuthorize("hasAnyRole('ADMIN','LAB_TECH')")
-    public ResponseEntity<ApiResponse<LabSampleResponse>> receive(@PathVariable UUID id) {
-        return ResponseEntity.ok(ApiResponse.ok("Sample received", labService.markReceived(id)));
+    public ResponseEntity<ApiResponse<LabSampleResponse>> receive(
+            @PathVariable UUID id,
+            @RequestBody(required = false) ReceiveRequest req) {
+        return ResponseEntity.ok(ApiResponse.ok("Sample received",
+                labService.markReceived(id, req != null ? req.receivedAt() : null)));
     }
+
+    // Optional body — lets the lab record the actual receipt date/time (defaults to now).
+    public record ReceiveRequest(LocalDateTime receivedAt) {}
 
     @PostMapping("/samples/{id}/results")
     @PreAuthorize("hasAnyRole('ADMIN','LAB_TECH')")

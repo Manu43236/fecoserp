@@ -118,65 +118,84 @@ class _MyVisitsScaffoldState extends State<_MyVisitsScaffold>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        title: Obx(() {
-          if (_tabIndex.value != 0) return const Text('My Visits');
-          final d = _ctrl.selectedDate.value;
-          final label = _ctrl.isToday ? 'Today' : _fmtLabel(d);
-          return Text('My Visits — $label');
-        }),
-        bottom: TabBar(
-          controller: _tabs,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white70,
-          indicatorColor: Colors.white,
-          tabs: const [
-            Tab(text: 'Today'),
-            Tab(text: 'Upcoming'),
-            Tab(text: 'History'),
+    return Obx(() {
+      final filtered = _ctrl.filterActive;
+      return Scaffold(
+        appBar: AppBar(
+          backgroundColor: AppColors.primary,
+          foregroundColor: Colors.white,
+          title: filtered
+              ? const Text('Filtered Visits')
+              : Obx(() {
+                  if (_tabIndex.value != 0) return const Text('My Visits');
+                  final d = _ctrl.selectedDate.value;
+                  final label = _ctrl.isToday ? 'Today' : _fmtLabel(d);
+                  return Text('My Visits — $label');
+                }),
+          // P0-6 — hide the tabs while a global filter is active.
+          bottom: filtered
+              ? null
+              : TabBar(
+                  controller: _tabs,
+                  labelColor: Colors.white,
+                  unselectedLabelColor: Colors.white70,
+                  indicatorColor: Colors.white,
+                  tabs: const [
+                    Tab(text: 'Today'),
+                    Tab(text: 'Upcoming'),
+                    Tab(text: 'History'),
+                  ],
+                ),
+          actions: [
+            IconButton(
+              icon: Icon(filtered ? Icons.filter_alt : Icons.filter_alt_outlined),
+              tooltip: 'Filter',
+              onPressed: () => _openFilterSheet(context),
+            ),
+            // Date picker only meaningful on the (unfiltered) Today tab
+            if (!filtered)
+              IconButton(
+                icon: const Icon(Icons.calendar_today_outlined),
+                tooltip: 'Pick date',
+                onPressed: () async {
+                  if (_tabIndex.value != 0) return;
+                  final now = DateTime.now();
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: _ctrl.selectedDate.value,
+                    firstDate: DateTime(now.year - 1),
+                    lastDate: now,
+                  );
+                  if (picked != null) _ctrl.loadVisits(date: picked);
+                },
+              ),
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              onPressed: () {
+                if (filtered) {
+                  _ctrl.loadFiltered(reset: true);
+                  return;
+                }
+                switch (_tabIndex.value) {
+                  case 0: _ctrl.loadVisits();
+                  case 1: _ctrl.loadUpcoming(reset: true);
+                  case 2: _ctrl.loadHistory(reset: true);
+                }
+              },
+            ),
           ],
         ),
-        actions: [
-          // Date picker only meaningful on Today tab
-          IconButton(
-            icon: const Icon(Icons.calendar_today_outlined),
-            tooltip: 'Pick date',
-            onPressed: () async {
-              if (_tabIndex.value != 0) return;
-              final now = DateTime.now();
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: _ctrl.selectedDate.value,
-                firstDate: DateTime(now.year - 1),
-                lastDate: now,
-              );
-              if (picked != null) _ctrl.loadVisits(date: picked);
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: () {
-              switch (_tabIndex.value) {
-                case 0: _ctrl.loadVisits();
-                case 1: _ctrl.loadUpcoming(reset: true);
-                case 2: _ctrl.loadHistory(reset: true);
-              }
-            },
-          ),
-        ],
-      ),
-      body: TabBarView(
-        controller: _tabs,
-        children: [
-          _TodayTab(ctrl: _ctrl),
-          _UpcomingTab(ctrl: _ctrl),
-          _HistoryTab(ctrl: _ctrl),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
+        body: filtered
+            ? _FilteredVisitsBody(ctrl: _ctrl)
+            : TabBarView(
+                controller: _tabs,
+                children: [
+                  _TodayTab(ctrl: _ctrl),
+                  _UpcomingTab(ctrl: _ctrl),
+                  _HistoryTab(ctrl: _ctrl),
+                ],
+              ),
+        floatingActionButton: FloatingActionButton.extended(
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add),
@@ -195,6 +214,16 @@ class _MyVisitsScaffoldState extends State<_MyVisitsScaffold>
           ));
         },
       ),
+      );
+    });
+  }
+
+  void _openFilterSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _VisitFilterSheet(ctrl: _ctrl),
     );
   }
 }
@@ -371,6 +400,293 @@ class _OverdueBanner extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Filtered-only body (P0-6) ─────────────────────────────────────────────────
+
+String _statusName(String s) => switch (s) {
+      'SCHEDULED' => 'Scheduled',
+      'IN_PROGRESS' => 'In Progress',
+      'COMPLETED' => 'Completed',
+      'CANCELLED' => 'Cancelled',
+      _ => s,
+    };
+
+class _FilteredVisitsBody extends StatelessWidget {
+  const _FilteredVisitsBody({required this.ctrl});
+  final ServiceVisitController ctrl;
+
+  String _summary() {
+    final parts = <String>[];
+    final s = ctrl.filterStatus.value;
+    if (s != null) parts.add(_statusName(s));
+    final from = ctrl.filterFrom.value;
+    final to = ctrl.filterTo.value;
+    if (from != null || to != null) {
+      parts.add(
+          '${from != null ? _fmtLabel(from) : 'Any'} – ${to != null ? _fmtLabel(to) : 'Any'}');
+    }
+    return parts.isEmpty ? 'Filtered' : parts.join('  ·  ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Obx(() => Container(
+              color: AppColors.primary.withValues(alpha: 0.08),
+              padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+              child: Row(
+                children: [
+                  const Icon(Icons.filter_alt,
+                      size: 16, color: AppColors.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(_summary(),
+                        style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary)),
+                  ),
+                  TextButton.icon(
+                    onPressed: ctrl.clearFilter,
+                    icon: const Icon(Icons.close, size: 16),
+                    label: const Text('Clear'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.primary,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 32),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  ),
+                ],
+              ),
+            )),
+        const Divider(height: 1, color: AppColors.border),
+        Expanded(
+          child: Obx(() => switch (ctrl.filterState.value) {
+                AsyncLoading() =>
+                  const FecosListShimmer(itemCount: 4, itemHeight: 88),
+                AsyncError(:final message) => _ErrorBody(
+                    message: message,
+                    onRetry: () => ctrl.loadFiltered(reset: true),
+                  ),
+                AsyncSuccess(:final data) when data.isEmpty => const _EmptyBody(
+                    label: Text('No visits match this filter',
+                        style: TextStyle(color: Colors.grey, fontSize: 16),
+                        textAlign: TextAlign.center),
+                  ),
+                AsyncSuccess(:final data) => RefreshIndicator(
+                    onRefresh: () => ctrl.loadFiltered(reset: true),
+                    child: ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                      itemCount:
+                          data.length + (ctrl.filterHasNext.value ? 1 : 0),
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (_, i) {
+                        if (i == data.length) {
+                          return _LoadMoreButton(onPressed: ctrl.loadFiltered);
+                        }
+                        return _VisitCard(
+                          visit: data[i],
+                          isQueued:
+                              ctrl.queuedVisitIds.contains(data[i].id),
+                          isMissed: _isMissed(data[i]),
+                        );
+                      },
+                    ),
+                  ),
+                _ => const SizedBox(),
+              }),
+        ),
+      ],
+    );
+  }
+}
+
+// ── Visit filter sheet (P0-6) ─────────────────────────────────────────────────
+
+class _VisitFilterSheet extends StatefulWidget {
+  const _VisitFilterSheet({required this.ctrl});
+  final ServiceVisitController ctrl;
+
+  @override
+  State<_VisitFilterSheet> createState() => _VisitFilterSheetState();
+}
+
+class _VisitFilterSheetState extends State<_VisitFilterSheet> {
+  String? _status;
+  DateTime? _from;
+  DateTime? _to;
+
+  static const _statuses = <String?, String>{
+    null: 'Any',
+    'SCHEDULED': 'Scheduled',
+    'IN_PROGRESS': 'In Progress',
+    'COMPLETED': 'Completed',
+    'CANCELLED': 'Cancelled',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _status = widget.ctrl.filterStatus.value;
+    _from = widget.ctrl.filterFrom.value;
+    _to = widget.ctrl.filterTo.value;
+  }
+
+  Future<void> _pick(bool isFrom) async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: (isFrom ? _from : _to) ?? now,
+      firstDate: DateTime(now.year - 2),
+      lastDate: DateTime(now.year + 2),
+    );
+    if (picked == null) return;
+    setState(() => isFrom ? _from = picked : _to = picked);
+  }
+
+  void _apply() {
+    widget.ctrl.applyFilter(status: _status, from: _from, to: _to);
+    Navigator.of(context).pop();
+  }
+
+  void _clear() {
+    widget.ctrl.clearFilter();
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 16),
+              decoration: BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: BorderRadius.circular(2)),
+            ),
+          ),
+          const Text('Filter Visits',
+              style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary)),
+          const SizedBox(height: 16),
+          const Text('Status',
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSecondary)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _statuses.entries.map((e) {
+              final selected = _status == e.key;
+              return ChoiceChip(
+                label: Text(e.value),
+                selected: selected,
+                onSelected: (_) => setState(() => _status = e.key),
+                selectedColor: AppColors.primary,
+                backgroundColor: AppColors.surface,
+                labelStyle: TextStyle(
+                  fontSize: 12,
+                  color: selected ? Colors.white : AppColors.textSecondary,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.normal,
+                ),
+                showCheckmark: false,
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 16),
+          const Text('Date range',
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSecondary)),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(child: _dateBox('From', _from, () => _pick(true))),
+              const SizedBox(width: 10),
+              Expanded(child: _dateBox('To', _to, () => _pick(false))),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _clear,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 46),
+                    side: const BorderSide(color: AppColors.border),
+                  ),
+                  child: const Text('Clear',
+                      style: TextStyle(color: AppColors.textSecondary)),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: _apply,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(0, 46),
+                  ),
+                  child: const Text('Apply'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _dateBox(String label, DateTime? value, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label,
+                style: const TextStyle(
+                    fontSize: 11, color: AppColors.textHint)),
+            const SizedBox(height: 2),
+            Text(value != null ? _fmtLabel(value) : 'Any',
+                style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary)),
+          ],
         ),
       ),
     );

@@ -138,6 +138,78 @@ class ServiceVisitController extends GetxController {
   // Overdue), so default to COMPLETED instead of "all statuses".
   final historyStatus   = Rx<String?>('COMPLETED');
 
+  // ── Global filter (P0-6) — when active, the Today/Upcoming/History tabs are
+  // hidden and a single cross-status, date-ranged list is shown instead.
+  final filterStatus  = Rx<String?>(null); // null = any status
+  final filterFrom    = Rx<DateTime?>(null);
+  final filterTo      = Rx<DateTime?>(null);
+  final filterState   = Rx<AsyncState<List<MyVisit>>>(const AsyncLoading());
+  final filterHasNext = false.obs;
+  bool _filterLoading = false;
+  int  _filterPage    = 0;
+
+  bool get filterActive {
+    // Read all three so an enclosing Obx tracks every observable (no `||`
+    // short-circuit that would skip registering one of them).
+    final s = filterStatus.value;
+    final f = filterFrom.value;
+    final t = filterTo.value;
+    return s != null || f != null || t != null;
+  }
+
+  void applyFilter({String? status, DateTime? from, DateTime? to}) {
+    filterStatus.value = status;
+    filterFrom.value = from;
+    filterTo.value = to;
+    loadFiltered(reset: true);
+  }
+
+  void clearFilter() {
+    filterStatus.value = null;
+    filterFrom.value = null;
+    filterTo.value = null;
+  }
+
+  Future<void> loadFiltered({bool reset = false}) async {
+    if (_filterLoading) return;
+    if (reset) {
+      _filterPage = 0;
+      filterState.value = const AsyncLoading();
+    }
+    _filterLoading = true;
+    final params = <String, dynamic>{
+      'page': _filterPage,
+      'size': 20,
+      'from': _fmt(filterFrom.value ?? DateTime(2000, 1, 1)),
+      'to': _fmt(filterTo.value ?? DateTime(2999, 12, 31)),
+    };
+    if (filterStatus.value != null) params['status'] = filterStatus.value;
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '/my-visits/history',
+        queryParameters: params,
+      );
+      final d = res.data!['data'] as Map<String, dynamic>;
+      final items = (d['content'] as List)
+          .map((v) => MyVisit.fromJson(v as Map<String, dynamic>))
+          .toList();
+      filterHasNext.value = d['hasNext'] as bool;
+      if (_filterPage == 0) {
+        filterState.value = AsyncSuccess(items);
+      } else {
+        final prev = (filterState.value as AsyncSuccess<List<MyVisit>>).data;
+        filterState.value = AsyncSuccess([...prev, ...items]);
+      }
+      _filterPage++;
+    } on Exception {
+      if (filterState.value is AsyncLoading) {
+        filterState.value = const AsyncError('Failed to load filtered visits');
+      }
+    } finally {
+      _filterLoading = false;
+    }
+  }
+
   @override
   void onInit() {
     super.onInit();

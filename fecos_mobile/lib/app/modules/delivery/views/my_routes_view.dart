@@ -30,6 +30,68 @@ class _MyRoutesViewState extends State<MyRoutesView> {
   bool _error = false;
   Worker? _tabWorker;
 
+  // P0-6 — global filter (over the already-loaded routes). When active, the
+  // grouped sections are hidden and a single filtered list is shown.
+  String? _filterStatus;
+  DateTime? _filterFrom;
+  DateTime? _filterTo;
+  bool get _filterActive =>
+      _filterStatus != null || _filterFrom != null || _filterTo != null;
+
+  List<RouteModel> _filteredRoutes() {
+    final startOfFrom = _filterFrom == null
+        ? null
+        : DateTime(_filterFrom!.year, _filterFrom!.month, _filterFrom!.day);
+    final endOfTo = _filterTo == null
+        ? null
+        : DateTime(_filterTo!.year, _filterTo!.month, _filterTo!.day,
+            23, 59, 59);
+    return _routes.where((r) {
+      if (_filterStatus != null && r.status != _filterStatus) return false;
+      final d = DateTime.tryParse(r.routeDate);
+      if (startOfFrom != null && (d == null || d.isBefore(startOfFrom))) {
+        return false;
+      }
+      if (endOfTo != null && (d == null || d.isAfter(endOfTo))) return false;
+      return true;
+    }).toList();
+  }
+
+  int get _overdueCount {
+    final startOfToday = DateTime(
+        DateTime.now().year, DateTime.now().month, DateTime.now().day);
+    return _routes.where((r) {
+      if (r.status != 'PLANNED' && r.status != 'DISPATCHED') return false;
+      final d = DateTime.tryParse(r.routeDate);
+      return d != null && d.isBefore(startOfToday);
+    }).length;
+  }
+
+  void _clearFilter() => setState(() {
+        _filterStatus = null;
+        _filterFrom = null;
+        _filterTo = null;
+      });
+
+  void _openFilterSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _RouteFilterSheet(
+        status: _filterStatus,
+        from: _filterFrom,
+        to: _filterTo,
+        onApply: (s, f, t) => setState(() {
+          _filterStatus = s;
+          _filterFrom = f;
+          _filterTo = t;
+        }),
+        onClear: _clearFilter,
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -108,6 +170,13 @@ class _MyRoutesViewState extends State<MyRoutesView> {
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
             actions: [
               IconButton(
+                icon: Icon(_filterActive
+                    ? Icons.filter_alt
+                    : Icons.filter_alt_outlined),
+                tooltip: 'Filter',
+                onPressed: _openFilterSheet,
+              ),
+              IconButton(
                 icon: const Icon(Icons.refresh_rounded),
                 onPressed: _load,
               ),
@@ -156,7 +225,11 @@ class _MyRoutesViewState extends State<MyRoutesView> {
       );
     }
 
+    // P0-6 — filter active: hide the grouped sections, show a flat filtered list.
+    if (_filterActive) return _filteredBody();
+
     final groups = _grouped();
+    final overdue = _overdueCount;
 
     return RefreshIndicator(
       onRefresh: _load,
@@ -181,15 +254,87 @@ class _MyRoutesViewState extends State<MyRoutesView> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               children: [
+                // P0-6 — overdue routes banner
+                if (overdue > 0) _OverdueRoutesBanner(count: overdue),
                 for (final g in groups) ...[
                   _SectionHeader(
                       label: g.label, color: g.color, count: g.routes.length),
                   ...g.routes.map((r) =>
-                      _RouteCard(route: r, overdue: g.isOverdue)),
+                      _RouteCard(route: r, overdue: g.isOverdue, onReturn: _load)),
                   const SizedBox(height: 8),
                 ],
               ],
             ),
+    );
+  }
+
+  // P0-6 — flat filtered list with an active-filter bar + Clear.
+  Widget _filteredBody() {
+    final filtered = _filteredRoutes();
+    final parts = <String>[];
+    if (_filterStatus != null) parts.add(_routeStatusName(_filterStatus!));
+    if (_filterFrom != null || _filterTo != null) {
+      parts.add(
+          '${_filterFrom != null ? _shortDate(_filterFrom!) : 'Any'} – ${_filterTo != null ? _shortDate(_filterTo!) : 'Any'}');
+    }
+    final summary = parts.isEmpty ? 'Filtered' : parts.join('  ·  ');
+
+    return Column(
+      children: [
+        Container(
+          color: AppColors.primary.withValues(alpha: 0.08),
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+          child: Row(
+            children: [
+              const Icon(Icons.filter_alt, size: 16, color: AppColors.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(summary,
+                    style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary)),
+              ),
+              TextButton.icon(
+                onPressed: _clearFilter,
+                icon: const Icon(Icons.close, size: 16),
+                label: const Text('Clear'),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const Divider(height: 1, color: AppColors.border),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _load,
+            child: filtered.isEmpty
+                ? const SingleChildScrollView(
+                    physics: AlwaysScrollableScrollPhysics(),
+                    child: SizedBox(
+                      height: 320,
+                      child: Center(
+                        child: Text('No routes match this filter',
+                            style: TextStyle(color: AppColors.textHint)),
+                      ),
+                    ),
+                  )
+                : ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                    children: filtered
+                        .map((r) =>
+                            _RouteCard(route: r, overdue: false, onReturn: _load))
+                        .toList(),
+                  ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -333,9 +478,12 @@ class _SectionHeader extends StatelessWidget {
 
 // ── Route card ───────────────────────────────────────────────────────────────
 class _RouteCard extends StatelessWidget {
-  const _RouteCard({required this.route, required this.overdue});
+  const _RouteCard({required this.route, required this.overdue, this.onReturn});
   final RouteModel route;
   final bool overdue;
+  // P1 refresh/stale — reload the list when returning from the detail screen
+  // (push/pop doesn't fire the tab-change reload, so counts went stale).
+  final VoidCallback? onReturn;
 
   Color get _color => route.isPartiallyCompleted
       ? AppColors.warning
@@ -381,8 +529,10 @@ class _RouteCard extends StatelessWidget {
     final location = _location;
 
     return GestureDetector(
-      onTap: () =>
-          Get.toNamed(Routes.deliveryDetail.replaceFirst(':id', route.id)),
+      onTap: () async {
+        await Get.toNamed(Routes.deliveryDetail.replaceFirst(':id', route.id));
+        onReturn?.call();
+      },
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),
@@ -509,5 +659,246 @@ class _RouteCard extends StatelessWidget {
       'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
     ];
     return '${months[dt.month - 1]} ${dt.day}';
+  }
+}
+
+// ── Overdue routes banner (P0-6) ──────────────────────────────────────────────
+class _OverdueRoutesBanner extends StatelessWidget {
+  const _OverdueRoutesBanner({required this.count});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.danger.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.danger.withValues(alpha: 0.4)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.warning_amber_rounded,
+                size: 18, color: AppColors.danger),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '$count overdue route${count == 1 ? '' : 's'} not yet started',
+                style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.danger),
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+String _routeStatusName(String s) => switch (s) {
+      'PLANNED' => 'Planned',
+      'DISPATCHED' => 'Dispatched',
+      'IN_PROGRESS' => 'In Progress',
+      'COMPLETED' => 'Completed',
+      'CANCELLED' => 'Cancelled',
+      _ => s,
+    };
+
+String _shortDate(DateTime d) {
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+  ];
+  return '${months[d.month - 1]} ${d.day}';
+}
+
+// ── Route filter sheet (P0-6) ─────────────────────────────────────────────────
+class _RouteFilterSheet extends StatefulWidget {
+  const _RouteFilterSheet({
+    required this.status,
+    required this.from,
+    required this.to,
+    required this.onApply,
+    required this.onClear,
+  });
+  final String? status;
+  final DateTime? from;
+  final DateTime? to;
+  final void Function(String?, DateTime?, DateTime?) onApply;
+  final VoidCallback onClear;
+
+  @override
+  State<_RouteFilterSheet> createState() => _RouteFilterSheetState();
+}
+
+class _RouteFilterSheetState extends State<_RouteFilterSheet> {
+  String? _status;
+  DateTime? _from;
+  DateTime? _to;
+
+  static const _statuses = <String?, String>{
+    null: 'Any',
+    'PLANNED': 'Planned',
+    'DISPATCHED': 'Dispatched',
+    'IN_PROGRESS': 'In Progress',
+    'COMPLETED': 'Completed',
+    'CANCELLED': 'Cancelled',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _status = widget.status;
+    _from = widget.from;
+    _to = widget.to;
+  }
+
+  Future<void> _pick(bool isFrom) async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: (isFrom ? _from : _to) ?? now,
+      firstDate: DateTime(now.year - 2),
+      lastDate: DateTime(now.year + 2),
+    );
+    if (picked == null) return;
+    setState(() => isFrom ? _from = picked : _to = picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 16),
+              decoration: BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: BorderRadius.circular(2)),
+            ),
+          ),
+          const Text('Filter Routes',
+              style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary)),
+          const SizedBox(height: 16),
+          const Text('Status',
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSecondary)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _statuses.entries.map((e) {
+              final selected = _status == e.key;
+              return ChoiceChip(
+                label: Text(e.value),
+                selected: selected,
+                onSelected: (_) => setState(() => _status = e.key),
+                selectedColor: AppColors.primary,
+                backgroundColor: AppColors.surface,
+                labelStyle: TextStyle(
+                  fontSize: 12,
+                  color: selected ? Colors.white : AppColors.textSecondary,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.normal,
+                ),
+                showCheckmark: false,
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 16),
+          const Text('Date range',
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSecondary)),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(child: _dateBox('From', _from, () => _pick(true))),
+              const SizedBox(width: 10),
+              Expanded(child: _dateBox('To', _to, () => _pick(false))),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () {
+                    widget.onClear();
+                    Navigator.of(context).pop();
+                  },
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 46),
+                    side: const BorderSide(color: AppColors.border),
+                  ),
+                  child: const Text('Clear',
+                      style: TextStyle(color: AppColors.textSecondary)),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: () {
+                    widget.onApply(_status, _from, _to);
+                    Navigator.of(context).pop();
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(0, 46),
+                  ),
+                  child: const Text('Apply'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _dateBox(String label, DateTime? value, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label,
+                style:
+                    const TextStyle(fontSize: 11, color: AppColors.textHint)),
+            const SizedBox(height: 2),
+            Text(value != null ? _shortDate(value) : 'Any',
+                style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary)),
+          ],
+        ),
+      ),
+    );
   }
 }

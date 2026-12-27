@@ -113,15 +113,16 @@ public class LabService {
         sampleRepository.save(s);
     }
 
-    /** Lab confirms the physical bottle arrived: COLLECTED -> RECEIVED. */
+    /** Lab confirms the physical bottle arrived: COLLECTED -> RECEIVED.
+     *  receivedAt is the actual receipt date/time; falls back to now when absent. */
     @Transactional
-    public LabSampleResponse markReceived(UUID id) {
+    public LabSampleResponse markReceived(UUID id, LocalDateTime receivedAt) {
         LabSampleEntity s = findForTenant(id);
         if (s.getStatus() != LabSampleStatus.COLLECTED) {
             throw new IllegalStateException("Sample is not awaiting receipt");
         }
         s.setStatus(LabSampleStatus.RECEIVED);
-        s.setReceivedAt(LocalDateTime.now());
+        s.setReceivedAt(receivedAt != null ? receivedAt : LocalDateTime.now());
         return toResponse(sampleRepository.save(s), true);
     }
 

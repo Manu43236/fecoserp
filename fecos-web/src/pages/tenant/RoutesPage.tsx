@@ -190,7 +190,7 @@ function RouteFormPanel({ open, onClose, route, initialDate, driverOptions }: {
       driverId:    route?.driverId    ?? '',
       truckNumber: route?.truckNumber ?? '',
       warehouseId: route?.warehouseId ?? '',
-      routeDate:   route?.routeDate   ?? initialDate ?? '',
+      routeDate:   route?.routeDate   ?? initialDate ?? new Date().toISOString().slice(0, 10),
       status:      route?.status      ?? 'PLANNED',
       notes:       route?.notes       ?? '',
     },
@@ -254,6 +254,20 @@ function RouteFormPanel({ open, onClose, route, initialDate, driverOptions }: {
   })
   const availableByProduct = new Map((whStock ?? []).map(s => [s.productId, s.currentQty]))
   const hasProductsEntered = stops.some(s => s.items.some(i => i.productId && (parseFloat(i.quantity) || 0) > 0))
+
+  // P2 — warn when another route already exists for the same driver + truck + date.
+  const dupDriverId   = watch('driverId')
+  const dupTruck      = (watch('truckNumber') ?? '').trim()
+  const dupDate       = watch('routeDate')
+  const { data: sameDayRoutes } = useQuery({
+    queryKey: ['routes-dupcheck', dupDate],
+    queryFn: () => routesApi.list({ routeDate: dupDate, size: 100 }).then(r => r.data.data?.content ?? []),
+    enabled: !!dupDate && (!!dupDriverId || !!dupTruck),
+  })
+  const duplicateRoute = (sameDayRoutes ?? []).find(r =>
+    r.id !== route?.id &&
+    (!!dupDriverId && r.driverId === dupDriverId) &&
+    (!!dupTruck && (r.truckNumber ?? '').trim().toLowerCase() === dupTruck.toLowerCase()))
   // Only meaningful once a warehouse is chosen — otherwise we don't know the stock.
   const stockShortages = warehouseId ? (() => {
     const needed = new Map<string, { qty: number; unit: string }>()
@@ -539,6 +553,16 @@ function RouteFormPanel({ open, onClose, route, initialDate, driverOptions }: {
                 showClear={true}
               />
             </div>
+
+            {/* P2 — same driver + truck + date already has a route */}
+            {duplicateRoute && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-1">
+                <p className="text-xs font-semibold text-amber-800">⚠ Possible duplicate route</p>
+                <p className="text-[11px] text-amber-700">
+                  {duplicateRoute.refNumber ? `${duplicateRoute.refNumber} — ` : ''}this driver and truck already have a route on this date. You can still save it.
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="px-5 py-4 flex gap-3 shrink-0" style={{ borderTop: '1px solid rgba(0,0,0,0.07)' }}>

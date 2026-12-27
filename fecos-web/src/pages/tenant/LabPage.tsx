@@ -578,8 +578,14 @@ function LabReportDrawer({ sample, onClose, onEnterResults, onStartTesting }: {
       toast.error((e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Failed'),
   })
 
+  // P2 — let the lab record the actual receipt date/time (defaults to now).
+  const [receiveDate, setReceiveDate] = useState(() => {
+    const d = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  })
   const receiveMutation = useMutation({
-    mutationFn: () => labApi.receive(sample.id),
+    mutationFn: () => labApi.receive(sample.id, receiveDate ? `${receiveDate}:00` : undefined),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['lab'] })
       qc.invalidateQueries({ queryKey: ['lab-sample', sample.id] })
@@ -823,11 +829,21 @@ function LabReportDrawer({ sample, onClose, onEnterResults, onStartTesting }: {
             </div>
           )}
 
+          {/* Received-date picker (P2) — only while awaiting receipt */}
+          {canEdit && s.status === 'COLLECTED' && (
+            <div className="mb-2 space-y-1">
+              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Received At</label>
+              <input type="datetime-local" value={receiveDate}
+                onChange={e => setReceiveDate(e.target.value)}
+                className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 outline-none focus:ring-2" />
+            </div>
+          )}
+
           {/* Status-driven actions */}
           <div className="flex gap-2">
             {canEdit && s.status === 'COLLECTED' && (
               <button onClick={() => receiveMutation.mutate()}
-                disabled={receiveMutation.isPending}
+                disabled={receiveMutation.isPending || !receiveDate}
                 className="flex-1 h-9 text-xs font-semibold rounded-lg text-white transition disabled:opacity-50"
                 style={{ backgroundColor: 'var(--color-primary)' }}>
                 {receiveMutation.isPending ? 'Receiving…' : 'Mark Received'}
