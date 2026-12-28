@@ -13,8 +13,8 @@ import 'package:fecos_mobile/app/modules/main/controllers/main_controller.dart';
 import 'package:fecos_mobile/app/theme/app_theme.dart';
 import 'package:fecos_mobile/app/routes/app_pages.dart';
 import 'package:fecos_mobile/app/widgets/fecos_shimmer.dart';
-import 'package:fecos_mobile/app/widgets/filter_status_grid.dart';
-import 'package:fecos_mobile/app/widgets/inline_filter_chip.dart';
+import 'package:fecos_mobile/app/widgets/filter_bar_button.dart';
+import 'package:fecos_mobile/app/widgets/filter_sheet.dart';
 import 'available_routes_view.dart';
 
 class MyRoutesView extends StatefulWidget {
@@ -80,44 +80,53 @@ class _MyRoutesViewState extends State<MyRoutesView> {
 
   int get _overdueCount => _routes.where(_isOverdueRoute).length;
 
-  void _clearFilter() => setState(() {
-        _filterStatus = null;
-        _filterFrom = null;
-        _filterTo = null;
-        _overdueOnly = false;
-      });
+  // How many filter dimensions differ from default — drives the Filter badge.
+  // "Overdue" is a single mutually-exclusive mode; otherwise status (1) + any
+  // date bound (1). (batch 6)
+  int get _filterCount {
+    if (_overdueOnly) return 1;
+    return (_filterStatus != null ? 1 : 0) +
+        (_filterFrom != null || _filterTo != null ? 1 : 0);
+  }
 
-  // Inline status chip tap — single-select, clears date + overdue modes.
-  void _selectStatus(String? status) => setState(() {
-        _filterStatus = status;
-        _filterFrom = null;
-        _filterTo = null;
-        _overdueOnly = false;
-      });
-
-  void _selectOverdue() => setState(() {
-        _overdueOnly = true;
-        _filterStatus = null;
-        _filterFrom = null;
-        _filterTo = null;
-      });
+  // "Overdue" is a derived pseudo-status, kept as a sentinel so it survives the
+  // move into the sheet (single-select, same mutually-exclusive behaviour as the
+  // old quick-filter chip). (batch 6)
+  static const _overdueKey = 'OVERDUE';
 
   void _openFilterSheet() {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _RouteFilterSheet(
-        status: _filterStatus,
-        from: _filterFrom,
-        to: _filterTo,
-        onApply: (s, f, t) => setState(() {
-          _filterStatus = s;
-          _filterFrom = f;
-          _filterTo = t;
-          _overdueOnly = false;
+      builder: (_) => FilterSheet(
+        title: 'Filter Routes',
+        statusOptions: const {
+          null: 'Any',
+          _overdueKey: 'Overdue',
+          'PLANNED': 'Planned',
+          'DISPATCHED': 'Dispatched',
+          'IN_PROGRESS': 'In Progress',
+          'COMPLETED': 'Completed',
+          'CANCELLED': 'Cancelled',
+        },
+        initialStatus: _overdueOnly ? _overdueKey : _filterStatus,
+        initialFrom: _filterFrom,
+        initialTo: _filterTo,
+        onApply: (status, from, to) => setState(() {
+          if (status == _overdueKey) {
+            // Overdue is exclusive — same as the old chip: clears status + dates.
+            _overdueOnly = true;
+            _filterStatus = null;
+            _filterFrom = null;
+            _filterTo = null;
+          } else {
+            _overdueOnly = false;
+            _filterStatus = status;
+            _filterFrom = from;
+            _filterTo = to;
+          }
         }),
-        onClear: _clearFilter,
       ),
     );
   }
@@ -188,98 +197,21 @@ class _MyRoutesViewState extends State<MyRoutesView> {
     });
   }
 
-  // P1-1 — visible label + semantics on the top-right filter control (not a
-  // bare unlabelled icon).
-  Widget _filterAction() => Semantics(
-        button: true,
-        label: 'Filter routes',
-        child: TextButton.icon(
-          onPressed: _openFilterSheet,
-          icon: Icon(
-              _filterActive ? Icons.filter_alt : Icons.filter_alt_outlined,
-              size: 18),
-          label: const Text('Filter'),
-          style: TextButton.styleFrom(foregroundColor: Colors.white),
-        ),
+  // batch 6 — single Filter button with active-count badge; one clean semantics
+  // node, 48dp target, own padding so it isn't glued to Refresh.
+  Widget _filterAction() => FilterBarButton(
+        activeCount: _filterCount,
+        onTap: _openFilterSheet,
       );
 
-  Widget _refreshAction() => IconButton(
-        icon: const Icon(Icons.refresh_rounded),
-        tooltip: 'Refresh',
-        onPressed: _load,
-      );
-
-  // point 2 — always-visible status chip bar; the primary filter path, so the
-  // bottom sheet is only needed for an advanced date range.
-  Widget _statusChipBar() {
-    final hasDate = _filterFrom != null || _filterTo != null;
-    return Container(
-      color: AppColors.surfaceCard,
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Row(
-          children: [
-            InlineFilterChip(
-              label: 'All',
-              icon: Icons.apps_rounded,
-              selected: !_filterActive,
-              onTap: _clearFilter,
-            ),
-            // Explicit Clear chip while a filter is active. (batch 3 residual)
-            if (_filterActive)
-              InlineFilterChip(
-                label: 'Clear',
-                icon: Icons.close_rounded,
-                accent: AppColors.textSecondary,
-                selected: false,
-                onTap: _clearFilter,
-              ),
-            InlineFilterChip(
-              label: 'Overdue',
-              icon: Icons.warning_amber_rounded,
-              accent: AppColors.warning,
-              selected: _overdueOnly,
-              onTap: _selectOverdue,
-            ),
-            InlineFilterChip(
-              label: 'Planned',
-              icon: Icons.schedule_rounded,
-              selected: _filterStatus == 'PLANNED',
-              onTap: () => _selectStatus('PLANNED'),
-            ),
-            InlineFilterChip(
-              label: 'Dispatched',
-              icon: Icons.outbox_rounded,
-              selected: _filterStatus == 'DISPATCHED',
-              onTap: () => _selectStatus('DISPATCHED'),
-            ),
-            InlineFilterChip(
-              label: 'In Progress',
-              icon: Icons.local_shipping_rounded,
-              selected: _filterStatus == 'IN_PROGRESS',
-              onTap: () => _selectStatus('IN_PROGRESS'),
-            ),
-            InlineFilterChip(
-              label: 'Completed',
-              icon: Icons.check_circle_rounded,
-              selected: _filterStatus == 'COMPLETED',
-              onTap: () => _selectStatus('COMPLETED'),
-            ),
-            if (hasDate)
-              InlineFilterChip(
-                label:
-                    '${_filterFrom != null ? _shortDate(_filterFrom!) : 'Any'}–${_filterTo != null ? _shortDate(_filterTo!) : 'Any'}',
-                icon: Icons.event_busy_rounded,
-                selected: true,
-                onTap: _clearFilter,
-              ),
-          ],
+  Widget _refreshAction() => Padding(
+        padding: const EdgeInsets.only(right: 4),
+        child: IconButton(
+          icon: const Icon(Icons.refresh_rounded),
+          tooltip: 'Refresh',
+          onPressed: _load,
         ),
-      ),
-    );
-  }
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -299,8 +231,6 @@ class _MyRoutesViewState extends State<MyRoutesView> {
         body: Column(
           children: [
             const _OfflineStrip(),
-            _statusChipBar(),
-            const Divider(height: 1, color: AppColors.border),
             Expanded(child: _filteredBody()),
           ],
         ),
@@ -330,8 +260,6 @@ class _MyRoutesViewState extends State<MyRoutesView> {
         body: Column(
           children: [
             const _OfflineStrip(),
-            _statusChipBar(),
-            const Divider(height: 1, color: AppColors.border),
             Expanded(
               child: TabBarView(
                 children: [
@@ -890,186 +818,4 @@ class _OverdueRoutesBanner extends StatelessWidget {
       );
 }
 
-String _shortDate(DateTime d) {
-  const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-  ];
-  return '${months[d.month - 1]} ${d.day}';
-}
-
-// ── Route filter sheet (P0-6) ─────────────────────────────────────────────────
-class _RouteFilterSheet extends StatefulWidget {
-  const _RouteFilterSheet({
-    required this.status,
-    required this.from,
-    required this.to,
-    required this.onApply,
-    required this.onClear,
-  });
-  final String? status;
-  final DateTime? from;
-  final DateTime? to;
-  final void Function(String?, DateTime?, DateTime?) onApply;
-  final VoidCallback onClear;
-
-  @override
-  State<_RouteFilterSheet> createState() => _RouteFilterSheetState();
-}
-
-class _RouteFilterSheetState extends State<_RouteFilterSheet> {
-  String? _status;
-  DateTime? _from;
-  DateTime? _to;
-
-  static const _statuses = <String?, String>{
-    null: 'Any',
-    'PLANNED': 'Planned',
-    'DISPATCHED': 'Dispatched',
-    'IN_PROGRESS': 'In Progress',
-    'COMPLETED': 'Completed',
-    'CANCELLED': 'Cancelled',
-  };
-
-  @override
-  void initState() {
-    super.initState();
-    _status = widget.status;
-    _from = widget.from;
-    _to = widget.to;
-  }
-
-  Future<void> _pick(bool isFrom) async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: (isFrom ? _from : _to) ?? now,
-      firstDate: DateTime(now.year - 2),
-      lastDate: DateTime(now.year + 2),
-    );
-    if (picked == null) return;
-    setState(() => isFrom ? _from = picked : _to = picked);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceCard,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 16),
-              decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(2)),
-            ),
-          ),
-          const Text('Filter Routes',
-              style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary)),
-          const SizedBox(height: 16),
-          const Text('Status',
-              style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textSecondary)),
-          const SizedBox(height: 8),
-          FilterStatusGrid(
-            options: _statuses,
-            selected: _status,
-            onSelected: (k) => setState(() => _status = k),
-          ),
-          const SizedBox(height: 16),
-          const Text('Date range',
-              style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textSecondary)),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(child: _dateBox('From', _from, () => _pick(true))),
-              const SizedBox(width: 10),
-              Expanded(child: _dateBox('To', _to, () => _pick(false))),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () {
-                    widget.onClear();
-                    Navigator.of(context).pop();
-                  },
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 46),
-                    side: const BorderSide(color: AppColors.border),
-                  ),
-                  child: const Text('Clear',
-                      style: TextStyle(color: AppColors.textSecondary)),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: () {
-                    widget.onApply(_status, _from, _to);
-                    Navigator.of(context).pop();
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(0, 46),
-                  ),
-                  child: const Text('Apply'),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _dateBox(String label, DateTime? value, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label,
-                style:
-                    const TextStyle(fontSize: 11, color: AppColors.textHint)),
-            const SizedBox(height: 2),
-            Text(value != null ? _shortDate(value) : 'Any',
-                style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary)),
-          ],
-        ),
-      ),
-    );
-  }
-}
+// Route filter UI now lives in the shared FilterSheet (see _openFilterSheet).

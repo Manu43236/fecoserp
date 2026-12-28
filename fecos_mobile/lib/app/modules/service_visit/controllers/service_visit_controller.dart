@@ -158,6 +158,17 @@ class ServiceVisitController extends GetxController {
     return s != null || f != null || t != null;
   }
 
+  /// How many filter dimensions differ from default — drives the Filter badge.
+  /// Status counts as one; any date bound (From and/or To) counts as one. The
+  /// History tab's free-text search is a separate per-tab control, not part of
+  /// this global filter, so it is intentionally excluded. (batch 6)
+  int get filterCount {
+    final s = filterStatus.value;
+    final f = filterFrom.value;
+    final t = filterTo.value;
+    return (s != null ? 1 : 0) + (f != null || t != null ? 1 : 0);
+  }
+
   void applyFilter({String? status, DateTime? from, DateTime? to}) {
     filterStatus.value = status;
     filterFrom.value = from;
