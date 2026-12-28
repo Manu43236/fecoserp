@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:fecos_mobile/app/data/models/user_model.dart';
+import 'package:fecos_mobile/app/data/services/connectivity_service.dart';
+import 'package:fecos_mobile/app/data/services/sync_service.dart';
 import 'package:fecos_mobile/app/theme/app_theme.dart';
 import 'package:fecos_mobile/app/widgets/fecos_dialog.dart';
 import 'package:fecos_mobile/app/widgets/fecos_snackbar.dart';
@@ -51,9 +53,7 @@ class ProfileView extends GetView<ProfileController> {
                     ),
                     child: Center(
                       child: Text(
-                        user?.name.isNotEmpty == true
-                            ? user!.name[0].toUpperCase()
-                            : '?',
+                        user?.initial ?? '?',
                         style: const TextStyle(
                           fontSize: 30,
                           fontWeight: FontWeight.w700,
@@ -66,32 +66,40 @@ class ProfileView extends GetView<ProfileController> {
                   Text(
                     user?.name ?? '—',
                     style: const TextStyle(
-                      fontSize: 18,
+                      fontSize: 20,
                       fontWeight: FontWeight.w700,
                       color: AppColors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  // P1 — show every role the user holds, not just the primary.
+                  const SizedBox(height: 10),
+                  // P1 — every role the user holds, each with a leading icon.
                   Wrap(
                     alignment: WrapAlignment.center,
                     spacing: 6,
                     runSpacing: 6,
-                    children: _roleLabels(user).map((label) {
+                    children: _roles(user).map((r) {
+                      final (icon, label) = _roleChip(r);
                       return Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 4),
+                            horizontal: 10, vertical: 5),
                         decoration: BoxDecoration(
                           color: AppColors.primary.withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(20),
                         ),
-                        child: Text(
-                          label,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.primary,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(icon, size: 13, color: AppColors.primary),
+                            const SizedBox(width: 5),
+                            Text(
+                              label,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ],
                         ),
                       );
                     }).toList(),
@@ -115,6 +123,50 @@ class ProfileView extends GetView<ProfileController> {
                     icon: Icons.lock_outline_rounded,
                     label: 'Change PIN',
                     onTap: () => _showChangePinSheet(context),
+                  ),
+                  const Divider(height: 1, indent: 56),
+                  _SettingTile(
+                    icon: Icons.sync_rounded,
+                    label: 'Sync Now',
+                    trailing: Obx(() {
+                      final pending =
+                          Get.find<SyncService>().pendingCount.value;
+                      final syncing =
+                          Get.find<SyncService>().isSyncing.value;
+                      if (syncing) {
+                        return const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: AppColors.primary),
+                        );
+                      }
+                      if (pending > 0) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: AppColors.warning.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text('$pending pending',
+                              style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.warning)),
+                        );
+                      }
+                      return const Icon(Icons.chevron_right_rounded,
+                          size: 18, color: AppColors.textHint);
+                    }),
+                    onTap: () async {
+                      if (!Get.find<ConnectivityService>().isOnline.value) {
+                        FecosSnackbar.info(
+                            'Offline', 'Connect to sync your work');
+                        return;
+                      }
+                      await Get.find<SyncService>().syncNow();
+                    },
                   ),
                   const Divider(height: 1, indent: 56),
                   _SettingTile(
@@ -270,22 +322,19 @@ class ProfileView extends GetView<ProfileController> {
     );
   }
 
-  List<String> _roleLabels(UserModel? user) {
-    final roles = user == null
-        ? const <UserRole>[]
-        : (user.mobileRoles.isNotEmpty ? user.mobileRoles : [user.role]);
-    if (roles.isEmpty) return ['Field Staff'];
-    return roles.map(_roleName).toList();
+  List<UserRole> _roles(UserModel? user) {
+    if (user == null) return const [];
+    return user.mobileRoles.isNotEmpty ? user.mobileRoles : [user.role];
   }
 
-  String _roleName(UserRole r) => switch (r) {
-        UserRole.serviceTech => 'Service Technician',
-        UserRole.truckDriver => 'Truck Driver',
-        UserRole.accountRep => 'Account Representative',
-        UserRole.admin => 'Admin',
-        UserRole.manager => 'Manager',
-        UserRole.labTech => 'Lab Technician',
-        UserRole.superAdmin => 'Super Admin',
+  (IconData, String) _roleChip(UserRole r) => switch (r) {
+        UserRole.serviceTech => (Icons.build_rounded, 'Service Technician'),
+        UserRole.truckDriver => (Icons.local_shipping_rounded, 'Truck Driver'),
+        UserRole.accountRep => (Icons.badge_rounded, 'Account Representative'),
+        UserRole.admin => (Icons.shield_rounded, 'Admin'),
+        UserRole.manager => (Icons.supervisor_account_rounded, 'Manager'),
+        UserRole.labTech => (Icons.science_rounded, 'Lab Technician'),
+        UserRole.superAdmin => (Icons.shield_rounded, 'Super Admin'),
       };
 }
 

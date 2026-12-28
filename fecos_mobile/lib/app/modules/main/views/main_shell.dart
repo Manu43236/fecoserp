@@ -7,6 +7,7 @@ import 'package:fecos_mobile/app/modules/main/views/ar_shell.dart';
 import 'package:fecos_mobile/app/modules/auth/controllers/auth_controller.dart';
 import 'package:fecos_mobile/app/data/models/user_model.dart';
 import 'package:fecos_mobile/app/modules/home/views/home_view.dart';
+import 'package:fecos_mobile/app/modules/home/controllers/home_controller.dart';
 import 'package:fecos_mobile/app/modules/service_visit/views/service_visit_view.dart';
 import 'package:fecos_mobile/app/modules/delivery/views/my_routes_view.dart';
 import 'package:fecos_mobile/app/modules/profile/views/profile_view.dart';
@@ -27,20 +28,38 @@ class MainShell extends GetView<MainController> {
         AppTab.profile => const ProfileView(),
       };
 
-  BottomNavigationBarItem _itemFor(AppTab tab) => switch (tab) {
+  // Amber overdue count badge on the Visits/Routes tabs. (point 5)
+  Widget _badged(Widget icon, int count) => count > 0
+      ? Badge(
+          label: Text('$count'),
+          backgroundColor: AppColors.warning,
+          textColor: Colors.white,
+          child: icon,
+        )
+      : icon;
+
+  BottomNavigationBarItem _itemFor(
+    AppTab tab,
+    int overdueVisits,
+    int overdueRoutes,
+  ) =>
+      switch (tab) {
         AppTab.home => const BottomNavigationBarItem(
             icon: Icon(Icons.home_outlined),
             activeIcon: Icon(Icons.home_rounded),
             label: 'Home',
           ),
-        AppTab.visits => const BottomNavigationBarItem(
-            icon: Icon(Icons.science_outlined),
-            activeIcon: Icon(Icons.science_rounded),
+        AppTab.visits => BottomNavigationBarItem(
+            icon: _badged(const Icon(Icons.science_outlined), overdueVisits),
+            activeIcon:
+                _badged(const Icon(Icons.science_rounded), overdueVisits),
             label: 'Visits',
           ),
-        AppTab.routes => const BottomNavigationBarItem(
-            icon: Icon(Icons.local_shipping_outlined),
-            activeIcon: Icon(Icons.local_shipping_rounded),
+        AppTab.routes => BottomNavigationBarItem(
+            icon:
+                _badged(const Icon(Icons.local_shipping_outlined), overdueRoutes),
+            activeIcon:
+                _badged(const Icon(Icons.local_shipping_rounded), overdueRoutes),
             label: 'Routes',
           ),
         AppTab.portfolio => const BottomNavigationBarItem(
@@ -73,29 +92,36 @@ class MainShell extends GetView<MainController> {
     }
 
     final tabs = controller.tabs;
+    final home = Get.find<HomeController>();
     return Obx(
-      () => PopScope(
-        canPop: false,
-        onPopInvokedWithResult: (didPop, _) {
-          if (didPop) return;
-          if (controller.tabIndex.value != 0) {
-            controller.changeTab(0);
-          } else {
-            SystemNavigator.pop();
-          }
-        },
-        child: Scaffold(
-          body: IndexedStack(
-            index: controller.tabIndex.value,
-            children: tabs.map(_viewFor).toList(),
+      () {
+        final overdueVisits = home.overdueVisits.length;
+        final overdueRoutes = home.overdueRoutes.length;
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) return;
+            if (controller.tabIndex.value != 0) {
+              controller.changeTab(0);
+            } else {
+              SystemNavigator.pop();
+            }
+          },
+          child: Scaffold(
+            body: IndexedStack(
+              index: controller.tabIndex.value,
+              children: tabs.map(_viewFor).toList(),
+            ),
+            bottomNavigationBar: _NavBar(
+              currentIndex: controller.tabIndex.value,
+              items: tabs
+                  .map((t) => _itemFor(t, overdueVisits, overdueRoutes))
+                  .toList(),
+              onTap: controller.changeTab,
+            ),
           ),
-          bottomNavigationBar: _NavBar(
-            currentIndex: controller.tabIndex.value,
-            items: tabs.map(_itemFor).toList(),
-            onTap: controller.changeTab,
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

@@ -45,6 +45,20 @@ class UserModel {
 
   bool hasRole(UserRole r) => roles.contains(r);
 
+  /// Single source of truth for the greeting token so Home and Profile can
+  /// never show a different identity. Leads with the first whitespace-delimited
+  /// token of [name] (seeded demo accounts may encode roles in the name, e.g.
+  /// "FO – TD&ST" — we still lead with "FO").
+  String get firstName {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return 'there';
+    return trimmed.split(RegExp(r'\s+')).first;
+  }
+
+  /// Avatar initial.
+  String get initial =>
+      name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : '?';
+
   factory UserModel.fromJson(Map<String, dynamic> json) {
     final primary = UserRole.fromString(json['role'] as String);
     final parsed = ((json['roles'] as List?) ?? const [])

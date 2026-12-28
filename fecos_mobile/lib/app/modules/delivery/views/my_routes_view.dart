@@ -13,6 +13,7 @@ import 'package:fecos_mobile/app/theme/app_theme.dart';
 import 'package:fecos_mobile/app/routes/app_pages.dart';
 import 'package:fecos_mobile/app/widgets/fecos_shimmer.dart';
 import 'package:fecos_mobile/app/widgets/filter_status_grid.dart';
+import 'package:fecos_mobile/app/widgets/inline_filter_chip.dart';
 import 'available_routes_view.dart';
 
 class MyRoutesView extends StatefulWidget {
@@ -36,13 +37,28 @@ class _MyRoutesViewState extends State<MyRoutesView> {
   String? _filterStatus;
   DateTime? _filterFrom;
   DateTime? _filterTo;
+  // point 2 — "Overdue" quick-filter (past-dated PLANNED/DISPATCHED), driven by
+  // the inline status chip bar.
+  bool _overdueOnly = false;
   // P1-4 — Done section starts collapsed so completed routes stay reachable
   // without burying in-progress / overdue work.
   bool _doneExpanded = false;
   bool get _filterActive =>
-      _filterStatus != null || _filterFrom != null || _filterTo != null;
+      _filterStatus != null ||
+      _filterFrom != null ||
+      _filterTo != null ||
+      _overdueOnly;
+
+  bool _isOverdueRoute(RouteModel r) {
+    if (r.status != 'PLANNED' && r.status != 'DISPATCHED') return false;
+    final startOfToday =
+        DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+    final d = DateTime.tryParse(r.routeDate);
+    return d != null && d.isBefore(startOfToday);
+  }
 
   List<RouteModel> _filteredRoutes() {
+    if (_overdueOnly) return _routes.where(_isOverdueRoute).toList();
     final startOfFrom = _filterFrom == null
         ? null
         : DateTime(_filterFrom!.year, _filterFrom!.month, _filterFrom!.day);
@@ -61,17 +77,25 @@ class _MyRoutesViewState extends State<MyRoutesView> {
     }).toList();
   }
 
-  int get _overdueCount {
-    final startOfToday = DateTime(
-        DateTime.now().year, DateTime.now().month, DateTime.now().day);
-    return _routes.where((r) {
-      if (r.status != 'PLANNED' && r.status != 'DISPATCHED') return false;
-      final d = DateTime.tryParse(r.routeDate);
-      return d != null && d.isBefore(startOfToday);
-    }).length;
-  }
+  int get _overdueCount => _routes.where(_isOverdueRoute).length;
 
   void _clearFilter() => setState(() {
+        _filterStatus = null;
+        _filterFrom = null;
+        _filterTo = null;
+        _overdueOnly = false;
+      });
+
+  // Inline status chip tap — single-select, clears date + overdue modes.
+  void _selectStatus(String? status) => setState(() {
+        _filterStatus = status;
+        _filterFrom = null;
+        _filterTo = null;
+        _overdueOnly = false;
+      });
+
+  void _selectOverdue() => setState(() {
+        _overdueOnly = true;
         _filterStatus = null;
         _filterFrom = null;
         _filterTo = null;
@@ -90,6 +114,7 @@ class _MyRoutesViewState extends State<MyRoutesView> {
           _filterStatus = s;
           _filterFrom = f;
           _filterTo = t;
+          _overdueOnly = false;
         }),
         onClear: _clearFilter,
       ),
@@ -183,6 +208,69 @@ class _MyRoutesViewState extends State<MyRoutesView> {
         onPressed: _load,
       );
 
+  // point 2 — always-visible status chip bar; the primary filter path, so the
+  // bottom sheet is only needed for an advanced date range.
+  Widget _statusChipBar() {
+    final hasDate = _filterFrom != null || _filterTo != null;
+    return Container(
+      color: AppColors.surfaceCard,
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: [
+            InlineFilterChip(
+              label: 'All',
+              icon: Icons.apps_rounded,
+              selected: !_filterActive,
+              onTap: _clearFilter,
+            ),
+            InlineFilterChip(
+              label: 'Overdue',
+              icon: Icons.warning_amber_rounded,
+              accent: AppColors.warning,
+              selected: _overdueOnly,
+              onTap: _selectOverdue,
+            ),
+            InlineFilterChip(
+              label: 'Planned',
+              icon: Icons.schedule_rounded,
+              selected: _filterStatus == 'PLANNED',
+              onTap: () => _selectStatus('PLANNED'),
+            ),
+            InlineFilterChip(
+              label: 'Dispatched',
+              icon: Icons.outbox_rounded,
+              selected: _filterStatus == 'DISPATCHED',
+              onTap: () => _selectStatus('DISPATCHED'),
+            ),
+            InlineFilterChip(
+              label: 'In Progress',
+              icon: Icons.local_shipping_rounded,
+              selected: _filterStatus == 'IN_PROGRESS',
+              onTap: () => _selectStatus('IN_PROGRESS'),
+            ),
+            InlineFilterChip(
+              label: 'Completed',
+              icon: Icons.check_circle_rounded,
+              selected: _filterStatus == 'COMPLETED',
+              onTap: () => _selectStatus('COMPLETED'),
+            ),
+            if (hasDate)
+              InlineFilterChip(
+                label:
+                    '${_filterFrom != null ? _shortDate(_filterFrom!) : 'Any'}–${_filterTo != null ? _shortDate(_filterTo!) : 'Any'}',
+                icon: Icons.event_busy_rounded,
+                selected: true,
+                onTap: _clearFilter,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // P1-3 — mirror the Visits screen: while a filter is active, hide the tabs,
@@ -201,6 +289,8 @@ class _MyRoutesViewState extends State<MyRoutesView> {
         body: Column(
           children: [
             const _OfflineStrip(),
+            _statusChipBar(),
+            const Divider(height: 1, color: AppColors.border),
             Expanded(child: _filteredBody()),
           ],
         ),
@@ -230,6 +320,8 @@ class _MyRoutesViewState extends State<MyRoutesView> {
         body: Column(
           children: [
             const _OfflineStrip(),
+            _statusChipBar(),
+            const Divider(height: 1, color: AppColors.border),
             Expanded(
               child: TabBarView(
                 children: [
@@ -320,77 +412,31 @@ class _MyRoutesViewState extends State<MyRoutesView> {
     );
   }
 
-  // P0-6 — flat filtered list with an active-filter bar + Clear.
+  // point 2 — flat filtered list. Active filter + Clear now live in the always
+  // visible status chip bar, so this is just the list.
   Widget _filteredBody() {
     final filtered = _filteredRoutes();
-    final parts = <String>[];
-    if (_filterStatus != null) parts.add(_routeStatusName(_filterStatus!));
-    if (_filterFrom != null || _filterTo != null) {
-      parts.add(
-          '${_filterFrom != null ? _shortDate(_filterFrom!) : 'Any'} – ${_filterTo != null ? _shortDate(_filterTo!) : 'Any'}');
-    }
-    final summary = parts.isEmpty ? 'Filtered' : parts.join('  ·  ');
-
-    return Column(
-      children: [
-        Container(
-          color: AppColors.primary.withValues(alpha: 0.08),
-          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-          child: Row(
-            children: [
-              const Icon(Icons.filter_alt, size: 16, color: AppColors.primary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(summary,
-                    style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primary)),
-              ),
-              Semantics(
-                button: true,
-                label: 'Clear filter',
-                child: TextButton.icon(
-                  onPressed: _clearFilter,
-                  icon: const Icon(Icons.close, size: 16),
-                  label: const Text('Clear'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.primary,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, 32),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: filtered.isEmpty
+          ? const SingleChildScrollView(
+              physics: AlwaysScrollableScrollPhysics(),
+              child: SizedBox(
+                height: 320,
+                child: Center(
+                  child: Text('No routes match this filter',
+                      style: TextStyle(color: AppColors.textHint)),
                 ),
               ),
-            ],
-          ),
-        ),
-        const Divider(height: 1, color: AppColors.border),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: _load,
-            child: filtered.isEmpty
-                ? const SingleChildScrollView(
-                    physics: AlwaysScrollableScrollPhysics(),
-                    child: SizedBox(
-                      height: 320,
-                      child: Center(
-                        child: Text('No routes match this filter',
-                            style: TextStyle(color: AppColors.textHint)),
-                      ),
-                    ),
-                  )
-                : ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                    children: filtered
-                        .map((r) =>
-                            _RouteCard(route: r, overdue: false, onReturn: _load))
-                        .toList(),
-                  ),
-          ),
-        ),
-      ],
+            )
+          : ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              children: filtered
+                  .map((r) => _RouteCard(
+                      route: r, overdue: _overdueOnly, onReturn: _load))
+                  .toList(),
+            ),
     );
   }
 
@@ -637,6 +683,11 @@ class _RouteCard extends StatelessWidget {
     final done = route.completedStops;
     final progress = total > 0 ? done / total : 0.0;
     final location = _location;
+    final title = route.refNumber ?? route.truckNumber ?? 'Route';
+    // ONE status chip — amber "Overdue" in the overdue group, otherwise the
+    // plain status (no OVERDUE+Planned dual). (point 3)
+    final chipColor = overdue ? AppColors.warning : _color;
+    final chipLabel = overdue ? 'Overdue' : _statusLabel;
 
     return GestureDetector(
       onTap: () async {
@@ -651,120 +702,111 @@ class _RouteCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
               color: overdue
-                  ? AppColors.danger.withValues(alpha: 0.4)
-                  : _color.withValues(alpha: 0.25)),
+                  ? AppColors.warning.withValues(alpha: 0.5)
+                  : AppColors.border),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (route.refNumber != null) ...[
-              Text(route.refNumber!,
-                  style: const TextStyle(
-                      fontSize: 11,
-                      fontFamily: 'monospace',
-                      color: AppColors.textSecondary)),
-              const SizedBox(height: 4),
-            ],
-            // Lead with where the run goes (client · lease)
-            if (location != null) ...[
-              Text(location,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary)),
-              const SizedBox(height: 8),
-            ],
-            // Date (+overdue) · status chip
+            // Header: truck icon + route id (bold) + customer · date chip
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: chipColor.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(Icons.local_shipping_rounded,
+                      size: 20, color: chipColor),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary)),
+                      if (location != null) ...[
+                        const SizedBox(height: 2),
+                        Text(location,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.textSecondary)),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _DateChip(label: route.routeDateLabel),
+              ],
+            ),
+            const SizedBox(height: 12),
+            // Status chip + stops count
             Row(
               children: [
-                Icon(Icons.event_rounded, size: 14, color: _color),
-                const SizedBox(width: 5),
-                Flexible(
-                  child: Text(route.routeDateLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textSecondary)),
-                ),
-                if (overdue) ...[
-                  const SizedBox(width: 8),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: AppColors.danger.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Text('OVERDUE',
-                        style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.danger)),
-                  ),
-                ],
-                const Spacer(),
                 Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: _color.withValues(alpha: 0.12),
+                    color: chipColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Text(_statusLabel,
+                  child: Text(chipLabel,
                       style: TextStyle(
                           fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: _color)),
+                          fontWeight: FontWeight.w700,
+                          color: chipColor)),
                 ),
+                const Spacer(),
+                const Icon(Icons.pin_drop_rounded,
+                    size: 14, color: AppColors.textHint),
+                const SizedBox(width: 4),
+                Text('$done/$total',
+                    style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary)),
               ],
             ),
             const SizedBox(height: 10),
-            // Progress — labelled with a percentage (P1-4), not a bare ratio.
+            // Progress bar with % to the right
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                      '$done of $total stop${total == 1 ? '' : 's'} delivered',
-                      style: const TextStyle(
-                          fontSize: 12, color: AppColors.textSecondary)),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 6,
+                      backgroundColor: AppColors.border,
+                      valueColor:
+                          AlwaysStoppedAnimation<Color>(chipColor),
+                    ),
+                  ),
                 ),
+                const SizedBox(width: 8),
                 Text('${route.progressPct}%',
                     style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: _color)),
-              ],
-            ),
-            const SizedBox(height: 6),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 6,
-                backgroundColor: AppColors.border,
-                valueColor: AlwaysStoppedAnimation<Color>(
-                    route.status == 'IN_PROGRESS'
-                        ? AppColors.warning
-                        : AppColors.success),
-              ),
-            ),
-            const SizedBox(height: 10),
-            // Bottom: truck + chevron
-            Row(
-              children: [
-                const Icon(Icons.local_shipping_rounded,
-                    size: 14, color: AppColors.textHint),
-                const SizedBox(width: 5),
-                Text(route.truckNumber ?? 'No truck',
-                    style: const TextStyle(
-                        fontSize: 12, color: AppColors.textHint)),
-                const Spacer(),
-                const Icon(Icons.chevron_right_rounded,
-                    size: 18, color: AppColors.textHint),
+                        color: chipColor)),
               ],
             ),
           ],
@@ -772,7 +814,35 @@ class _RouteCard extends StatelessWidget {
       ),
     );
   }
+}
 
+// Compact date chip — short friendly date, never a raw/truncated ISO. (point 3)
+class _DateChip extends StatelessWidget {
+  const _DateChip({required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.event_rounded,
+                size: 12, color: AppColors.textSecondary),
+            const SizedBox(width: 4),
+            Text(label,
+                style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary)),
+          ],
+        ),
+      );
 }
 
 // ── Overdue routes banner (P0-6) ──────────────────────────────────────────────
@@ -807,15 +877,6 @@ class _OverdueRoutesBanner extends StatelessWidget {
         ),
       );
 }
-
-String _routeStatusName(String s) => switch (s) {
-      'PLANNED' => 'Planned',
-      'DISPATCHED' => 'Dispatched',
-      'IN_PROGRESS' => 'In Progress',
-      'COMPLETED' => 'Completed',
-      'CANCELLED' => 'Cancelled',
-      _ => s,
-    };
 
 String _shortDate(DateTime d) {
   const months = [

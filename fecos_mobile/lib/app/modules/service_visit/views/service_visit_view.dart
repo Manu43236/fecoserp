@@ -7,6 +7,7 @@ import 'package:fecos_mobile/app/routes/app_pages.dart';
 import 'package:fecos_mobile/app/theme/app_theme.dart';
 import 'package:fecos_mobile/app/widgets/fecos_shimmer.dart';
 import 'package:fecos_mobile/app/widgets/filter_status_grid.dart';
+import 'package:fecos_mobile/app/widgets/inline_filter_chip.dart';
 import 'package:fecos_mobile/app/data/services/sync_service.dart';
 import 'package:fecos_mobile/app/data/services/connectivity_service.dart';
 import 'package:fecos_mobile/app/widgets/fecos_snackbar.dart';
@@ -178,53 +179,125 @@ class _MyVisitsScaffoldState extends State<_MyVisitsScaffold>
                   if (picked != null) _ctrl.loadVisits(date: picked);
                 },
               ),
-            IconButton(
-              icon: const Icon(Icons.refresh),
-              onPressed: () {
-                if (filtered) {
-                  _ctrl.loadFiltered(reset: true);
-                  return;
-                }
-                switch (_tabIndex.value) {
-                  case 0: _ctrl.loadVisits();
-                  case 1: _ctrl.loadUpcoming(reset: true);
-                  case 2: _ctrl.loadHistory(reset: true);
-                }
-              },
+            // P1-1 / point 4 — labelled + semantic Refresh (like Routes).
+            Semantics(
+              button: true,
+              label: 'Refresh',
+              child: IconButton(
+                icon: const Icon(Icons.refresh),
+                tooltip: 'Refresh',
+                onPressed: () {
+                  if (filtered) {
+                    _ctrl.loadFiltered(reset: true);
+                    return;
+                  }
+                  switch (_tabIndex.value) {
+                    case 0: _ctrl.loadVisits();
+                    case 1: _ctrl.loadUpcoming(reset: true);
+                    case 2: _ctrl.loadHistory(reset: true);
+                  }
+                },
+              ),
             ),
           ],
         ),
-        body: filtered
-            ? _FilteredVisitsBody(ctrl: _ctrl)
-            : TabBarView(
-                controller: _tabs,
-                children: [
-                  _TodayTab(ctrl: _ctrl),
-                  _UpcomingTab(ctrl: _ctrl),
-                  _HistoryTab(ctrl: _ctrl),
-                ],
-              ),
-        floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
-        label: const Text('New Visit'),
-        onPressed: () {
-          // Online-only: creating a visit needs server-generated ids.
-          if (!_ctrl.isOnline) {
-            FecosSnackbar.error(
-              'Offline',
-              'Connect to the internet to create a schedule',
-            );
-            return;
-          }
-          Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => _CreateVisitView(ctrl: _ctrl),
-          ));
-        },
-      ),
+        // point 2 — always-visible status chip bar; bottom sheet is advanced only.
+        body: Column(
+          children: [
+            _statusChipBar(context),
+            const Divider(height: 1, color: AppColors.border),
+            Expanded(
+              child: filtered
+                  ? _FilteredVisitsBody(ctrl: _ctrl)
+                  : TabBarView(
+                      controller: _tabs,
+                      children: [
+                        _TodayTab(ctrl: _ctrl),
+                        _UpcomingTab(ctrl: _ctrl),
+                        _HistoryTab(ctrl: _ctrl),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+        // point 4 — New Visit is a fixed bottom action bar above the app tabs,
+        // so it never floats over (or hides) the last card's Start Visit button.
+        bottomNavigationBar: _NewVisitBar(
+          onPressed: () {
+            if (!_ctrl.isOnline) {
+              FecosSnackbar.error(
+                'Offline',
+                'Connect to the internet to create a schedule',
+              );
+              return;
+            }
+            Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => _CreateVisitView(ctrl: _ctrl),
+            ));
+          },
+        ),
       );
     });
+  }
+
+  // point 2 — status chips identical in shape to the Routes screen.
+  Widget _statusChipBar(BuildContext context) {
+    final overdueCount = _ctrl.overdueVisits.length;
+    final status = _ctrl.filterStatus.value;
+    final active = _ctrl.filterActive;
+    return Container(
+      color: AppColors.surfaceCard,
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: [
+            InlineFilterChip(
+              label: 'All',
+              icon: Icons.apps_rounded,
+              selected: !active,
+              onTap: _ctrl.clearFilter,
+            ),
+            if (overdueCount > 0)
+              InlineFilterChip(
+                label: 'Overdue',
+                icon: Icons.warning_amber_rounded,
+                accent: AppColors.warning,
+                selected: false,
+                onTap: () => showOverdueVisitsSheet(context, _ctrl),
+              ),
+            InlineFilterChip(
+              label: 'Scheduled',
+              icon: Icons.event_available_rounded,
+              selected: status == 'SCHEDULED',
+              onTap: () => _ctrl.applyFilter(status: 'SCHEDULED'),
+            ),
+            InlineFilterChip(
+              label: 'In Progress',
+              icon: Icons.build_rounded,
+              selected: status == 'IN_PROGRESS',
+              onTap: () => _ctrl.applyFilter(status: 'IN_PROGRESS'),
+            ),
+            InlineFilterChip(
+              label: 'Completed',
+              icon: Icons.check_circle_rounded,
+              selected: status == 'COMPLETED',
+              onTap: () => _ctrl.applyFilter(status: 'COMPLETED'),
+            ),
+            if (_ctrl.filterFrom.value != null ||
+                _ctrl.filterTo.value != null)
+              InlineFilterChip(
+                label:
+                    '${_ctrl.filterFrom.value != null ? _fmtLabel(_ctrl.filterFrom.value!) : 'Any'}–${_ctrl.filterTo.value != null ? _fmtLabel(_ctrl.filterTo.value!) : 'Any'}',
+                icon: Icons.event_busy_rounded,
+                selected: true,
+                onTap: _ctrl.clearFilter,
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _openFilterSheet(BuildContext context) {
@@ -283,7 +356,7 @@ class _TodayTab extends StatelessWidget {
               child: ListView.separated(
                 // Bottom gap clears the "New Visit" FAB so the last card's
                 // Start Visit button is never covered. (P2-4)
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
                 itemCount: data.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
                 itemBuilder: (_, i) => _VisitCard(
@@ -331,7 +404,7 @@ class _OverdueBanner extends StatelessWidget {
             button: true,
             label: 'View overdue visits',
             child: TextButton.icon(
-              onPressed: () => _showOverdueSheet(context),
+              onPressed: () => showOverdueVisitsSheet(context, ctrl),
               icon: const Text('View',
                   style: TextStyle(
                       fontSize: 12, fontWeight: FontWeight.w700)),
@@ -348,80 +421,119 @@ class _OverdueBanner extends StatelessWidget {
       ),
     );
   }
+}
 
-  void _showOverdueSheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => DraggableScrollableSheet(
-        initialChildSize: 0.6,
-        minChildSize: 0.35,
-        maxChildSize: 0.95,
-        expand: false,
-        builder: (_, scrollController) => Container(
-          decoration: const BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          child: Column(
-            children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(2),
-                ),
+// Reusable overdue-visits sheet — opened from the Today banner and the
+// "Overdue" filter chip. (point 2)
+void showOverdueVisitsSheet(BuildContext context, ServiceVisitController ctrl) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => DraggableScrollableSheet(
+      initialChildSize: 0.6,
+      minChildSize: 0.35,
+      maxChildSize: 0.95,
+      expand: false,
+      builder: (_, scrollController) => Container(
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: Column(
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.border,
+                borderRadius: BorderRadius.circular(2),
               ),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
-                child: Row(
-                  children: [
-                    Icon(Icons.history_toggle_off_rounded,
-                        size: 18, color: AppColors.warning),
-                    SizedBox(width: 8),
-                    Text('Overdue Visits',
-                        style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary)),
-                  ],
-                ),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Row(
+                children: [
+                  Icon(Icons.history_toggle_off_rounded,
+                      size: 18, color: AppColors.warning),
+                  SizedBox(width: 8),
+                  Text('Overdue Visits',
+                      style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary)),
+                ],
               ),
-              const Divider(height: 1, color: AppColors.border),
-              Expanded(
-                child: Obx(() {
-                  final items = ctrl.overdueVisits;
-                  if (items.isEmpty) {
-                    return const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(32),
-                        child: Text('All caught up — no overdue visits',
-                            style: TextStyle(color: AppColors.textSecondary)),
-                      ),
-                    );
-                  }
-                  return ListView.separated(
-                    controller: scrollController,
-                    padding: const EdgeInsets.all(16),
-                    itemCount: items.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (_, i) => _VisitCard(
-                      visit: items[i],
-                      isQueued: ctrl.queuedVisitIds.contains(items[i].id),
-                      isMissed: true,
+            ),
+            const Divider(height: 1, color: AppColors.border),
+            Expanded(
+              child: Obx(() {
+                final items = ctrl.overdueVisits;
+                if (items.isEmpty) {
+                  return const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(32),
+                      child: Text('All caught up — no overdue visits',
+                          style: TextStyle(color: AppColors.textSecondary)),
                     ),
                   );
-                }),
-              ),
-            ],
-          ),
+                }
+                return ListView.separated(
+                  controller: scrollController,
+                  padding: const EdgeInsets.all(16),
+                  itemCount: items.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) => _VisitCard(
+                    visit: items[i],
+                    isQueued: ctrl.queuedVisitIds.contains(items[i].id),
+                    isMissed: true,
+                  ),
+                );
+              }),
+            ),
+          ],
         ),
       ),
-    );
-  }
+    ),
+  );
+}
+
+// ── New Visit bottom action bar (point 4) ─────────────────────────────────────
+
+class _NewVisitBar extends StatelessWidget {
+  const _NewVisitBar({required this.onPressed});
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        decoration: const BoxDecoration(
+          color: AppColors.surfaceCard,
+          border: Border(top: BorderSide(color: AppColors.border)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            child: SizedBox(
+              height: 48,
+              child: ElevatedButton.icon(
+                onPressed: onPressed,
+                icon: const Icon(Icons.add_rounded, size: 20),
+                label: const Text('New Visit'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                  textStyle: const TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 // ── Filtered-only body (P0-6) ─────────────────────────────────────────────────
@@ -438,91 +550,42 @@ class _FilteredVisitsBody extends StatelessWidget {
   const _FilteredVisitsBody({required this.ctrl});
   final ServiceVisitController ctrl;
 
-  String _summary() {
-    final parts = <String>[];
-    final s = ctrl.filterStatus.value;
-    if (s != null) parts.add(_statusName(s));
-    final from = ctrl.filterFrom.value;
-    final to = ctrl.filterTo.value;
-    if (from != null || to != null) {
-      parts.add(
-          '${from != null ? _fmtLabel(from) : 'Any'} – ${to != null ? _fmtLabel(to) : 'Any'}');
-    }
-    return parts.isEmpty ? 'Filtered' : parts.join('  ·  ');
-  }
-
+  // point 2 — active filter + Clear now live in the always-visible status chip
+  // bar above, so this is just the list.
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Obx(() => Container(
-              color: AppColors.primary.withValues(alpha: 0.08),
-              padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-              child: Row(
-                children: [
-                  const Icon(Icons.filter_alt,
-                      size: 16, color: AppColors.primary),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(_summary(),
-                        style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.primary)),
-                  ),
-                  TextButton.icon(
-                    onPressed: ctrl.clearFilter,
-                    icon: const Icon(Icons.close, size: 16),
-                    label: const Text('Clear'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppColors.primary,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 32),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                  ),
-                ],
+    return Obx(() => switch (ctrl.filterState.value) {
+          AsyncLoading() =>
+            const FecosListShimmer(itemCount: 4, itemHeight: 88),
+          AsyncError(:final message) => _ErrorBody(
+              message: message,
+              onRetry: () => ctrl.loadFiltered(reset: true),
+            ),
+          AsyncSuccess(:final data) when data.isEmpty => const _EmptyBody(
+              label: Text('No visits match this filter',
+                  style: TextStyle(color: Colors.grey, fontSize: 16),
+                  textAlign: TextAlign.center),
+            ),
+          AsyncSuccess(:final data) => RefreshIndicator(
+              onRefresh: () => ctrl.loadFiltered(reset: true),
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                itemCount: data.length + (ctrl.filterHasNext.value ? 1 : 0),
+                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                itemBuilder: (_, i) {
+                  if (i == data.length) {
+                    return _LoadMoreButton(onPressed: ctrl.loadFiltered);
+                  }
+                  return _VisitCard(
+                    visit: data[i],
+                    isQueued: ctrl.queuedVisitIds.contains(data[i].id),
+                    isMissed: _isMissed(data[i]),
+                  );
+                },
               ),
-            )),
-        const Divider(height: 1, color: AppColors.border),
-        Expanded(
-          child: Obx(() => switch (ctrl.filterState.value) {
-                AsyncLoading() =>
-                  const FecosListShimmer(itemCount: 4, itemHeight: 88),
-                AsyncError(:final message) => _ErrorBody(
-                    message: message,
-                    onRetry: () => ctrl.loadFiltered(reset: true),
-                  ),
-                AsyncSuccess(:final data) when data.isEmpty => const _EmptyBody(
-                    label: Text('No visits match this filter',
-                        style: TextStyle(color: Colors.grey, fontSize: 16),
-                        textAlign: TextAlign.center),
-                  ),
-                AsyncSuccess(:final data) => RefreshIndicator(
-                    onRefresh: () => ctrl.loadFiltered(reset: true),
-                    child: ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-                      itemCount:
-                          data.length + (ctrl.filterHasNext.value ? 1 : 0),
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      itemBuilder: (_, i) {
-                        if (i == data.length) {
-                          return _LoadMoreButton(onPressed: ctrl.loadFiltered);
-                        }
-                        return _VisitCard(
-                          visit: data[i],
-                          isQueued:
-                              ctrl.queuedVisitIds.contains(data[i].id),
-                          isMissed: _isMissed(data[i]),
-                        );
-                      },
-                    ),
-                  ),
-                _ => const SizedBox(),
-              }),
-        ),
-      ],
-    );
+            ),
+          _ => const SizedBox(),
+        });
   }
 }
 
@@ -737,7 +800,7 @@ class _UpcomingTabState extends State<_UpcomingTab>
           AsyncSuccess(:final data) => RefreshIndicator(
               onRefresh: () => ctrl.loadUpcoming(reset: true),
               child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
                 itemCount: data.length + (ctrl.upcomingHasNext.value ? 1 : 0),
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
                 itemBuilder: (_, i) {
@@ -1148,71 +1211,104 @@ class _VisitCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (visit.refNumber != null) ...[
-                Text(visit.refNumber!,
-                    style: const TextStyle(
-                        fontSize: 11,
-                        fontFamily: 'monospace',
-                        color: AppColors.textSecondary)),
-                const SizedBox(height: 4),
-              ],
-              // Row 1: name + ONE primary status chip (P1-2). When overdue, the
-              // chip carries both facts ("Overdue — was Scheduled") instead of
-              // stacking a Missed badge next to a Scheduled chip.
+              // Header: wrench icon (status-tinted) + job name + customer·lease,
+              // with the date chip on the right. (point 3 — icon-led)
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: _statusColor.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(Icons.build_rounded,
+                        size: 20, color: _statusColor),
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
-                    child: Text(
-                      visitName,
-                      style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          visitName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary),
+                        ),
+                        if (visit.stops.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            '$clientLabel · $leaseLabel',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 13, color: AppColors.textSecondary),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                   const SizedBox(width: 8),
+                  _MiniDateChip(label: _formatDate(visit.visitDate)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              // ONE primary status chip + wells count (droplet). (point 3)
+              Row(
+                children: [
                   if (isMissed)
                     _OverduePrimaryChip(status: visit.status)
                   else
                     _StatusChip(status: visit.status),
-                ],
-              ),
-              const SizedBox(height: 6),
-              // Row 2: date
-              Row(
-                children: [
-                  const Icon(Icons.calendar_today_rounded,
-                      size: 13, color: AppColors.textHint),
-                  const SizedBox(width: 5),
+                  const Spacer(),
+                  const Icon(Icons.water_drop_rounded,
+                      size: 14, color: AppColors.textHint),
+                  const SizedBox(width: 4),
                   Text(
-                    _formatDate(visit.visitDate),
+                    visit.status == 'IN_PROGRESS'
+                        ? '$completed/$total'
+                        : '$total well${total == 1 ? '' : 's'}',
                     style: const TextStyle(
-                        fontSize: 12, color: AppColors.textSecondary),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary),
                   ),
                 ],
               ),
-              const SizedBox(height: 4),
-              // Row 3: client · lease
-              if (visit.stops.isNotEmpty)
+              // Progress bar for IN_PROGRESS
+              if (visit.status == 'IN_PROGRESS') ...[
+                const SizedBox(height: 10),
                 Row(
                   children: [
-                    const Icon(Icons.business_rounded,
-                        size: 13, color: AppColors.textHint),
-                    const SizedBox(width: 5),
                     Expanded(
-                      child: Text(
-                        '$clientLabel · $leaseLabel',
-                        style: const TextStyle(
-                            fontSize: 12, color: AppColors.textSecondary),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          backgroundColor: AppColors.border,
+                          valueColor: const AlwaysStoppedAnimation<Color>(
+                              AppColors.warning),
+                          minHeight: 6,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 8),
+                    Text('${(progress * 100).round()}%',
+                        style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.warning)),
                   ],
                 ),
-              // Sync context lives on its own line, not in the title block (P1-2).
+              ],
+              // Offline sync context on its own line (P1-2).
               if (isQueued) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Row(
                   children: [
                     const Icon(Icons.cloud_off_rounded,
@@ -1231,35 +1327,8 @@ class _VisitCard extends StatelessWidget {
                 ),
               ],
               if (hasSoar) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 _SoarBadge(),
-              ],
-              // Progress bar for IN_PROGRESS
-              if (visit.status == 'IN_PROGRESS') ...[
-                const SizedBox(height: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: progress,
-                    backgroundColor: AppColors.border,
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                        AppColors.warning),
-                    minHeight: 4,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '$completed of $total well${total == 1 ? '' : 's'} done',
-                  style: const TextStyle(
-                      fontSize: 12, color: AppColors.textSecondary),
-                ),
-              ] else ...[
-                const SizedBox(height: 6),
-                Text(
-                  '$total well${total == 1 ? '' : 's'} to service',
-                  style: const TextStyle(
-                      fontSize: 12, color: AppColors.textSecondary),
-                ),
               ],
               // Start button for SCHEDULED
               if (visit.status == 'SCHEDULED') ...[
@@ -1292,6 +1361,15 @@ class _VisitCard extends StatelessWidget {
       ),
     );
   } // end _buildCard
+
+  Color get _statusColor => isMissed
+      ? AppColors.warning
+      : switch (visit.status) {
+          'IN_PROGRESS' => AppColors.warning,
+          'COMPLETED' => AppColors.success,
+          'CANCELLED' => AppColors.textHint,
+          _ => AppColors.info,
+        };
 
   Future<void> _handleTap(BuildContext context) async {
     if (visit.status == 'SCHEDULED') {
@@ -1859,6 +1937,35 @@ class _StopCard extends StatelessWidget {
 }
 
 // ── Shared small widgets ──────────────────────────────────────────────────────
+
+// Compact date chip for the visit card header. (point 3)
+class _MiniDateChip extends StatelessWidget {
+  const _MiniDateChip({required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.event_rounded,
+                size: 12, color: AppColors.textSecondary),
+            const SizedBox(width: 4),
+            Text(label,
+                style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary)),
+          ],
+        ),
+      );
+}
 
 class _StatusChip extends StatelessWidget {
   const _StatusChip({required this.status});

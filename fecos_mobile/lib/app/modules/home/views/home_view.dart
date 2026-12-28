@@ -19,7 +19,8 @@ class HomeView extends GetView<HomeController> {
   @override
   Widget build(BuildContext context) {
     final user = controller.auth.user.value;
-    final firstName = user?.name.split(' ').first ?? 'there';
+    // Single source of truth shared with Profile so the identity never diverges.
+    final firstName = user?.firstName ?? 'there';
 
     final isServiceTech = !controller.isTruckDriver && !controller.isAccountRep;
 
@@ -52,9 +53,10 @@ class HomeView extends GetView<HomeController> {
                   return _DualRoleHome(
                     visits: controller.todayVisits,
                     routes: controller.todayRoutes,
-                    // reading .length registers the RxLists so the alert updates
-                    overdueVisitCount: controller.overdueVisits.length,
-                    overdueRouteCount: controller.overdueRoutes.length,
+                    // reading the lists registers the RxLists so Home updates
+                    overdueVisits: controller.overdueVisits.toList(),
+                    overdueRoutes: controller.overdueRoutes.toList(),
+                    syncService: controller.syncService,
                   );
                 }
                 if (controller.isTruckDriver) {
@@ -91,122 +93,116 @@ class HomeView extends GetView<HomeController> {
 
 // ── Dual-role landing (Visits + Routes) ──────────────────────────────────────
 
-class _StreamStatus {
-  const _StreamStatus(this.label, this.color);
-  final String label;
-  final Color color;
-
-  static _StreamStatus of(int total, int done, bool inProgress) {
-    if (total == 0) return const _StreamStatus('Nothing', AppColors.textHint);
-    if (done >= total) return const _StreamStatus('Done', AppColors.success);
-    if (inProgress || done > 0) {
-      return const _StreamStatus('In progress', AppColors.warning);
-    }
-    return const _StreamStatus('Not started', AppColors.info);
-  }
-}
-
 class _DualRoleHome extends StatelessWidget {
   const _DualRoleHome({
     required this.visits,
     required this.routes,
-    required this.overdueVisitCount,
-    required this.overdueRouteCount,
+    required this.overdueVisits,
+    required this.overdueRoutes,
+    required this.syncService,
   });
 
   final List<MyVisit> visits;
   final List<RouteModel> routes;
-  final int overdueVisitCount;
-  final int overdueRouteCount;
+  final List<MyVisit> overdueVisits;
+  final List<RouteModel> overdueRoutes;
+  final SyncService syncService;
 
   @override
   Widget build(BuildContext context) {
-    // Service visits
     final visitWells = visits.expand((v) => v.stops).toList();
     final wellsTotal = visitWells.length;
     final wellsDone = visitWells.where((s) => s.hasReport).length;
-    final visitInProgress = visits.any((v) => v.status == 'IN_PROGRESS');
-    String? nextWell;
-    for (final s in visitWells) {
-      if (!s.hasReport) {
-        nextWell = s.wellName;
-        break;
-      }
-    }
+    final stopsTotal = routes.fold<int>(0, (s, r) => s + r.stopCount);
+    final stopsDone = routes.fold<int>(0, (s, r) => s + r.completedStops);
+    final totalUnits = wellsTotal + stopsTotal;
+    final donePct = totalUnits > 0
+        ? (((wellsDone + stopsDone) / totalUnits) * 100).round()
+        : 0;
 
-    // Routes
-    final stopsTotal = routes.fold(0, (sum, r) => sum + r.stopCount);
-    final stopsDone = routes.fold(0, (sum, r) => sum + r.completedStops);
-    final routeInProgress = routes.any((r) => r.status == 'IN_PROGRESS');
-    RouteModel? nextRoute;
-    for (final r in routes) {
-      if (r.status == 'IN_PROGRESS') {
-        nextRoute = r;
-        break;
-      }
-      if (nextRoute == null &&
-          r.status != 'COMPLETED' &&
-          r.status != 'CANCELLED') {
-        nextRoute = r;
-      }
-    }
+    final openVisits = visits
+        .where((v) => v.status != 'COMPLETED' && v.status != 'CANCELLED')
+        .toList();
+    final openRoutes = routes
+        .where((r) => r.status != 'COMPLETED' && r.status != 'CANCELLED')
+        .toList();
 
-    final hasOverdue = overdueVisitCount > 0 || overdueRouteCount > 0;
-    final nothingToday = visits.isEmpty && routes.isEmpty;
+    // Today + overdue merged into one actionable job list (overdue first).
+    final jobTiles = <Widget>[
+      for (final v in overdueVisits) _visitTile(v, overdue: true),
+      for (final r in overdueRoutes) _routeTile(r, overdue: true),
+      for (final v in openVisits) _visitTile(v, overdue: false),
+      for (final r in openRoutes) _routeTile(r, overdue: false),
+    ];
+
+    final hasOverdue = overdueVisits.isNotEmpty || overdueRoutes.isNotEmpty;
 
     return SliverList(
       delegate: SliverChildListDelegate([
-        // P0-1 — overdue alert sits above everything so prior-day work is never
-        // hidden by a "Nothing scheduled today" message.
+        // Overdue banner first — amber, strong, deep-links. (point 1)
         if (hasOverdue) ...[
           _OverdueAlertCard(
-            visitCount: overdueVisitCount,
-            routeCount: overdueRouteCount,
+            visitCount: overdueVisits.length,
+            routeCount: overdueRoutes.length,
           ),
           const SizedBox(height: 16),
         ],
-        // P0-2 — when nothing is scheduled today, collapse the big hero + two
-        // empty "0" cards into a single compact strip.
-        if (nothingToday)
-          const _CompactTodayStrip()
-        else ...[
-          _DayHero(
-            wellsDone: wellsDone,
-            wellsTotal: wellsTotal,
-            stopsDone: stopsDone,
-            stopsTotal: stopsTotal,
-            anyInProgress: visitInProgress ||
-                routeInProgress ||
-                wellsDone + stopsDone > 0,
-          ),
-          const SizedBox(height: 24),
-          _WorkCard(
-            icon: Icons.science_rounded,
-            title: 'SERVICE VISITS',
-            headline: '${visits.length} visit${visits.length == 1 ? '' : 's'}',
-            progress: wellsTotal > 0 ? wellsDone / wellsTotal : 0,
-            status: _StreamStatus.of(wellsTotal, wellsDone, visitInProgress),
-            detail: wellsTotal == 0
-                ? 'Nothing scheduled today'
-                : '$wellsDone of $wellsTotal well${wellsTotal == 1 ? '' : 's'} serviced',
-            nextLabel: nextWell,
-            onTap: () => _goToAppTab(AppTab.visits),
-          ),
-          const SizedBox(height: 14),
-          _WorkCard(
-            icon: Icons.local_shipping_rounded,
-            title: 'ROUTES',
-            headline: '${routes.length} route${routes.length == 1 ? '' : 's'}',
-            progress: stopsTotal > 0 ? stopsDone / stopsTotal : 0,
-            status: _StreamStatus.of(stopsTotal, stopsDone, routeInProgress),
-            detail: stopsTotal == 0
-                ? 'Nothing assigned today'
-                : '$stopsDone of $stopsTotal stop${stopsTotal == 1 ? '' : 's'} delivered',
-            nextLabel: nextRoute?.truckNumber,
-            onTap: () => _goToAppTab(AppTab.routes),
-          ),
-        ],
+        // Compact KPI strip — glanceable numbers, fills space. (point 1)
+        _KpiStrip(
+          visits: visits.length,
+          stopsDone: stopsDone,
+          stopsTotal: stopsTotal,
+          wellsDone: wellsDone,
+          wellsTotal: wellsTotal,
+          donePct: donePct,
+        ),
+        const SizedBox(height: 16),
+        _HomeQuickActions(syncService: syncService),
+        const SizedBox(height: 20),
+        const _SectionLabel(
+            icon: Icons.assignment_turned_in_rounded, label: "TODAY'S WORK"),
+        const SizedBox(height: 10),
+        if (jobTiles.isEmpty)
+          const _AllClearCard()
+        else
+          ...jobTiles,
+        const SizedBox(height: 16),
+        _HomeSyncLine(syncService: syncService),
       ]),
+    );
+  }
+
+  Widget _visitTile(MyVisit v, {required bool overdue}) {
+    final wells = v.stops.length;
+    final color = overdue || v.status == 'IN_PROGRESS'
+        ? AppColors.warning
+        : AppColors.info;
+    return _JobTile(
+      icon: Icons.build_rounded,
+      color: color,
+      title: v.name?.isNotEmpty == true ? v.name! : 'Service Visit',
+      subtitle:
+          '$wells well${wells == 1 ? '' : 's'} · ${_fmtVisitDate(v.visitDate)}',
+      actionLabel: v.status == 'IN_PROGRESS' ? 'Open' : 'Start',
+      overdue: overdue,
+      onTap: () => _goToAppTab(AppTab.visits),
+    );
+  }
+
+  Widget _routeTile(RouteModel r, {required bool overdue}) {
+    final color = overdue || r.status == 'IN_PROGRESS'
+        ? AppColors.warning
+        : AppColors.info;
+    return _JobTile(
+      icon: Icons.local_shipping_rounded,
+      color: color,
+      title: r.refNumber ?? r.truckNumber ?? 'Route',
+      subtitle:
+          '${r.stopCount} stop${r.stopCount == 1 ? '' : 's'} · ${r.routeDateLabel}',
+      actionLabel: r.status == 'IN_PROGRESS' ? 'Continue' : 'Open',
+      overdue: overdue,
+      onTap: () =>
+          Get.toNamed(Routes.deliveryDetail.replaceFirst(':id', r.id)),
     );
   }
 }
@@ -217,8 +213,9 @@ void _goToAppTab(AppTab tab) {
   if (idx >= 0) main.changeTab(idx);
 }
 
-// ── Overdue alert (P0-1) ──────────────────────────────────────────────────────
-// Separate bounded, labelled rows per stream (P2-5) — not one giant tap node.
+// ── Overdue alert (point 1) ───────────────────────────────────────────────────
+// Amber corporate banner: left border, warning icon, big per-stream counts with
+// bounded chevron rows that deep-link to Visits / Routes. (points 1, 2, 4)
 class _OverdueAlertCard extends StatelessWidget {
   const _OverdueAlertCard({required this.visitCount, required this.routeCount});
   final int visitCount;
@@ -228,38 +225,41 @@ class _OverdueAlertCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.danger.withValues(alpha: 0.08),
+        color: AppColors.warning.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.danger.withValues(alpha: 0.4)),
+        border: const Border(
+            left: BorderSide(color: AppColors.warning, width: 4)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Padding(
-            padding: EdgeInsets.fromLTRB(14, 12, 14, 8),
+            padding: EdgeInsets.fromLTRB(14, 12, 14, 6),
             child: Row(
               children: [
                 Icon(Icons.warning_amber_rounded,
-                    size: 18, color: AppColors.danger),
+                    size: 20, color: AppColors.warning),
                 SizedBox(width: 8),
-                Text('Overdue — needs attention',
+                Text('Overdue work',
                     style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 14,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.danger)),
+                        color: AppColors.warning)),
               ],
             ),
           ),
           if (visitCount > 0)
-            _OverdueRow(
-              label:
-                  '$visitCount overdue visit${visitCount == 1 ? '' : 's'}',
+            _OverdueCountRow(
+              count: visitCount,
+              label: visitCount == 1 ? 'Visit' : 'Visits',
+              icon: Icons.build_rounded,
               onTap: () => _goToAppTab(AppTab.visits),
             ),
           if (routeCount > 0)
-            _OverdueRow(
-              label:
-                  '$routeCount overdue route${routeCount == 1 ? '' : 's'}',
+            _OverdueCountRow(
+              count: routeCount,
+              label: routeCount == 1 ? 'Route' : 'Routes',
+              icon: Icons.local_shipping_rounded,
               onTap: () => _goToAppTab(AppTab.routes),
             ),
           const SizedBox(height: 6),
@@ -269,35 +269,49 @@ class _OverdueAlertCard extends StatelessWidget {
   }
 }
 
-class _OverdueRow extends StatelessWidget {
-  const _OverdueRow({required this.label, required this.onTap});
+class _OverdueCountRow extends StatelessWidget {
+  const _OverdueCountRow({
+    required this.count,
+    required this.label,
+    required this.icon,
+    required this.onTap,
+  });
+  final int count;
   final String label;
+  final IconData icon;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Semantics(
         button: true,
-        label: 'View $label',
+        label: 'View $count overdue $label',
         child: InkWell(
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             child: Row(
               children: [
-                Expanded(
-                  child: Text(label,
-                      style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary)),
-                ),
+                Icon(icon, size: 18, color: AppColors.warning),
+                const SizedBox(width: 10),
+                Text('$count',
+                    style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.warning)),
+                const SizedBox(width: 6),
+                Text(label,
+                    style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary)),
+                const Spacer(),
                 const Text('View',
                     style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.danger)),
+                        color: AppColors.warning)),
                 const Icon(Icons.chevron_right_rounded,
-                    size: 18, color: AppColors.danger),
+                    size: 18, color: AppColors.warning),
               ],
             ),
           ),
@@ -305,9 +319,9 @@ class _OverdueRow extends StatelessWidget {
       );
 }
 
-// ── Compact zero-state strip (P0-2) ───────────────────────────────────────────
-class _CompactTodayStrip extends StatelessWidget {
-  const _CompactTodayStrip();
+// ── All-clear card (shown when no job needs attention) ────────────────────────
+class _AllClearCard extends StatelessWidget {
+  const _AllClearCard();
 
   @override
   Widget build(BuildContext context) => Container(
@@ -326,7 +340,7 @@ class _CompactTodayStrip extends StatelessWidget {
                 color: AppColors.success.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(Icons.event_available_rounded,
+              child: const Icon(Icons.check_circle_rounded,
                   size: 20, color: AppColors.success),
             ),
             const SizedBox(width: 12),
@@ -334,13 +348,13 @@ class _CompactTodayStrip extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Nothing scheduled today',
+                  Text("You're all caught up",
                       style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
                           color: AppColors.textPrimary)),
                   SizedBox(height: 2),
-                  Text('No visits or routes assigned for today',
+                  Text('No visits or routes need attention right now',
                       style: TextStyle(
                           fontSize: 12, color: AppColors.textSecondary)),
                 ],
@@ -351,303 +365,361 @@ class _CompactTodayStrip extends StatelessWidget {
       );
 }
 
-class _DayHero extends StatelessWidget {
-  const _DayHero({
-    required this.wellsDone,
-    required this.wellsTotal,
+// ── KPI strip (point 1) ───────────────────────────────────────────────────────
+class _KpiStrip extends StatelessWidget {
+  const _KpiStrip({
+    required this.visits,
     required this.stopsDone,
     required this.stopsTotal,
-    required this.anyInProgress,
+    required this.wellsDone,
+    required this.wellsTotal,
+    required this.donePct,
   });
-
-  final int wellsDone;
-  final int wellsTotal;
+  final int visits;
   final int stopsDone;
   final int stopsTotal;
-  final bool anyInProgress;
+  final int wellsDone;
+  final int wellsTotal;
+  final int donePct;
 
   @override
-  Widget build(BuildContext context) {
-    final total = wellsTotal + stopsTotal;
-    final done = wellsDone + stopsDone;
-    final progress = total > 0 ? done / total : 0.0;
-    final allDone = total > 0 && done == total;
-    final pct = (progress * 100).toInt();
-    final statusLabel = total == 0
-        ? 'Nothing scheduled'
-        : allDone
-            ? 'All done'
-            : anyInProgress
-                ? 'In progress'
-                : 'Ready to go';
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF3B0900), AppColors.primary],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+  Widget build(BuildContext context) => Container(
+        decoration: BoxDecoration(
+          color: AppColors.surfaceCard,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.border),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.4),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+        child: IntrinsicHeight(
+          child: Row(
             children: [
-              const Text(
-                'TODAY',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.5,
-                ),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: allDone ? 0.25 : 0.15),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (allDone) ...[
-                      const Icon(Icons.check_rounded,
-                          size: 12, color: Colors.white),
-                      const SizedBox(width: 4),
-                    ],
-                    Text(
-                      statusLabel,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          IntrinsicHeight(
-            child: Row(
-              children: [
-                _HeroStat(value: '$wellsDone/$wellsTotal', label: 'Wells serviced'),
-                _HeroDivider(),
-                _HeroStat(value: '$stopsDone/$stopsTotal', label: 'Stops delivered'),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: progress,
-              backgroundColor: Colors.white.withValues(alpha: 0.2),
-              valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
-              minHeight: 5,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            total == 0 ? 'No work scheduled yet' : '$pct% of today complete',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.65),
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WorkCard extends StatelessWidget {
-  const _WorkCard({
-    required this.icon,
-    required this.title,
-    required this.headline,
-    required this.progress,
-    required this.status,
-    required this.detail,
-    required this.nextLabel,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String headline;
-  final double progress;
-  final _StreamStatus status;
-  final String detail;
-  final String? nextLabel;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppColors.surfaceCard,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.05),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(
-                        color: status.color.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(icon, color: status.color, size: 24),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textSecondary,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            headline,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: status.color.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        status.label,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: status.color,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                child: Column(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        backgroundColor: AppColors.border,
-                        valueColor:
-                            AlwaysStoppedAnimation<Color>(status.color),
-                        minHeight: 5,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            detail,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          progress >= 1.0 ? 'View →' : 'Open →',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: status.color,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              if (nextLabel != null)
-                Container(
-                  width: double.infinity,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-                  decoration: const BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.only(
-                      bottomLeft: Radius.circular(16),
-                      bottomRight: Radius.circular(16),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.arrow_forward_rounded,
-                          size: 14, color: AppColors.textHint),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Next: $nextLabel',
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              _KpiCell(
+                  icon: Icons.build_rounded, value: '$visits', label: 'Visits'),
+              const _KpiDivider(),
+              _KpiCell(
+                  icon: Icons.local_shipping_rounded,
+                  value: '$stopsDone/$stopsTotal',
+                  label: 'Stops'),
+              const _KpiDivider(),
+              _KpiCell(
+                  icon: Icons.water_drop_rounded,
+                  value: '$wellsDone/$wellsTotal',
+                  label: 'Wells'),
+              const _KpiDivider(),
+              _KpiCell(
+                  icon: Icons.check_circle_rounded,
+                  value: '$donePct%',
+                  label: 'Done'),
             ],
           ),
         ),
       );
+}
+
+class _KpiCell extends StatelessWidget {
+  const _KpiCell(
+      {required this.icon, required this.value, required this.label});
+  final IconData icon;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+          child: Column(
+            children: [
+              Icon(icon, size: 18, color: AppColors.primary),
+              const SizedBox(height: 6),
+              Text(value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary)),
+              const SizedBox(height: 2),
+              Text(label,
+                  style: const TextStyle(
+                      fontSize: 11, color: AppColors.textSecondary)),
+            ],
+          ),
+        ),
+      );
+}
+
+class _KpiDivider extends StatelessWidget {
+  const _KpiDivider();
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 1,
+        margin: const EdgeInsets.symmetric(vertical: 12),
+        color: AppColors.border,
+      );
+}
+
+// ── Quick actions (point 1) ───────────────────────────────────────────────────
+class _HomeQuickActions extends StatelessWidget {
+  const _HomeQuickActions({required this.syncService});
+  final SyncService syncService;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Expanded(
+            child: _QuickTile(
+              icon: Icons.add_rounded,
+              label: 'New Visit',
+              onTap: () => _goToAppTab(AppTab.visits),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _QuickTile(
+              icon: Icons.local_shipping_rounded,
+              label: 'Routes',
+              onTap: () => _goToAppTab(AppTab.routes),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _QuickTile(
+              icon: Icons.sync_rounded,
+              label: 'Sync',
+              onTap: () async {
+                if (!Get.find<ConnectivityService>().isOnline.value) {
+                  FecosSnackbar.info('Offline', 'Connect to sync your work');
+                  return;
+                }
+                await syncService.syncNow();
+              },
+            ),
+          ),
+        ],
+      );
+}
+
+class _QuickTile extends StatelessWidget {
+  const _QuickTile(
+      {required this.icon, required this.label, required this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: label,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceCard,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              children: [
+                Icon(icon, size: 22, color: AppColors.primary),
+                const SizedBox(height: 6),
+                Text(label,
+                    style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary)),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+// ── Job tile (point 1) ────────────────────────────────────────────────────────
+class _JobTile extends StatelessWidget {
+  const _JobTile({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.actionLabel,
+    required this.overdue,
+    required this.onTap,
+  });
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final String actionLabel;
+  final bool overdue;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: '$actionLabel $title',
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceCard,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+                color: overdue
+                    ? AppColors.warning.withValues(alpha: 0.5)
+                    : AppColors.border),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Icon(icon, size: 21, color: color),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textPrimary)),
+                            ),
+                            if (overdue) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: AppColors.warning
+                                      .withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: const Text('Overdue',
+                                    style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.warning)),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.textSecondary)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(actionLabel,
+                        style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+// ── Offline / sync status line (point 1) ──────────────────────────────────────
+class _HomeSyncLine extends StatelessWidget {
+  const _HomeSyncLine({required this.syncService});
+  final SyncService syncService;
+
+  @override
+  Widget build(BuildContext context) => Obx(() {
+        final online = Get.find<ConnectivityService>().isOnline.value;
+        final pending = syncService.pendingCount.value;
+        final syncing = syncService.isSyncing.value;
+        if (online && pending == 0 && !syncing) {
+          return const SizedBox.shrink();
+        }
+        final Color color = online ? AppColors.info : AppColors.warning;
+        final IconData icon = !online
+            ? Icons.cloud_off_rounded
+            : syncing
+                ? Icons.sync_rounded
+                : Icons.cloud_upload_rounded;
+        final String text = !online
+            ? 'Offline · your work is saved and will sync automatically'
+            : syncing
+                ? 'Syncing $pending item${pending == 1 ? '' : 's'}…'
+                : '$pending item${pending == 1 ? '' : 's'} waiting to sync';
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: color.withValues(alpha: 0.3)),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(text,
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: color)),
+              ),
+              if (online && pending > 0 && !syncing)
+                GestureDetector(
+                  onTap: () => syncService.syncNow(),
+                  child: const Text('Sync now',
+                      style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.info)),
+                ),
+            ],
+          ),
+        );
+      });
 }
 
 // ── Dashboard content (loaded) ───────────────────────────────────────────────
