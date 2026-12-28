@@ -119,7 +119,18 @@ class ServiceVisitController extends GetxController {
   // Surfaced as a banner on Today so prior pending work is never hidden.
   final overdueVisits = <MyVisit>[].obs;
 
-  String get _cacheKey => 'my-visits-${_fmt(selectedDate.value)}';
+  static const _cachePrefix = 'my-visits-';
+  String get _cacheKey => '$_cachePrefix${_fmt(selectedDate.value)}';
+
+  /// Cache key to read/write offline: the exact date key when present,
+  /// otherwise the most recent cached my-visits entry. Keeps the schedule
+  /// visible after a kill-and-reopen offline on a new day, where the exact
+  /// date key would miss. All offline read/write paths share this so the
+  /// displayed state and the cache they patch stay on the same entry.
+  Future<String> _effectiveCacheKey() async {
+    if (await _dbService.getCachedResponse(_cacheKey) != null) return _cacheKey;
+    return await _dbService.mostRecentCacheKey(_cachePrefix) ?? _cacheKey;
+  }
 
   // ── Upcoming tab ──────────────────────────────────────────────────────
   final upcomingState = Rx<AsyncState<List<MyVisit>>>(const AsyncLoading());
@@ -400,7 +411,7 @@ class ServiceVisitController extends GetxController {
   }
 
   Future<void> _loadFromCache() async {
-    final cached = await _dbService.getCachedResponse(_cacheKey);
+    final cached = await _dbService.getCachedResponse(await _effectiveCacheKey());
     if (cached != null) {
       final raw = (jsonDecode(cached) as List).cast<Map<String, dynamic>>();
       state.value = AsyncSuccess(raw.map(MyVisit.fromJson).toList());
@@ -487,13 +498,14 @@ class ServiceVisitController extends GetxController {
 
   // Updates the cached visit status and refreshes state — returns the updated visit
   Future<MyVisit?> _patchVisitInCache(String visitId, String newStatus) async {
-    final cached = await _dbService.getCachedResponse(_cacheKey);
+    final key = await _effectiveCacheKey();
+    final cached = await _dbService.getCachedResponse(key);
     if (cached == null) return null;
     final raw = (jsonDecode(cached) as List).cast<Map<String, dynamic>>();
     final idx = raw.indexWhere((v) => v['id'] == visitId);
     if (idx == -1) return null;
     raw[idx] = {...raw[idx], 'status': newStatus};
-    await _dbService.cacheResponse(_cacheKey, jsonEncode(raw));
+    await _dbService.cacheResponse(key, jsonEncode(raw));
     state.value = AsyncSuccess(raw.map(MyVisit.fromJson).toList());
     if (Get.isRegistered<HomeController>()) {
       Get.find<HomeController>().patchVisitStatus(visitId, newStatus);
@@ -503,7 +515,8 @@ class ServiceVisitController extends GetxController {
 
   // Called by WellStopController after an offline submit to keep the cache consistent
   Future<void> markStopReported(String visitId, String stopId) async {
-    final cached = await _dbService.getCachedResponse(_cacheKey);
+    final key = await _effectiveCacheKey();
+    final cached = await _dbService.getCachedResponse(key);
     if (cached == null) return;
     final raw = (jsonDecode(cached) as List).cast<Map<String, dynamic>>();
     final visitIdx = raw.indexWhere((v) => v['id'] == visitId);
@@ -513,7 +526,7 @@ class ServiceVisitController extends GetxController {
     if (stopIdx == -1) return;
     stops[stopIdx] = {...stops[stopIdx], 'hasReport': true};
     raw[visitIdx] = {...raw[visitIdx], 'stops': stops};
-    await _dbService.cacheResponse(_cacheKey, jsonEncode(raw));
+    await _dbService.cacheResponse(key, jsonEncode(raw));
     state.value = AsyncSuccess(raw.map(MyVisit.fromJson).toList());
     if (Get.isRegistered<HomeController>()) {
       await Get.find<HomeController>().markStopReported(visitId, stopId);

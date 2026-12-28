@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart';
 import 'package:get/get.dart';
 import 'package:fecos_mobile/app/data/local/app_database.dart';
 
@@ -28,6 +29,24 @@ class DbService extends GetxService {
           ..where((t) => t.cacheKey.equals(key)))
         .getSingleOrNull();
     return row?.json;
+  }
+
+  /// Returns the key of the most recently cached entry whose cacheKey starts
+  /// with [prefix], or null if none. Offline fallback for date-stamped caches:
+  /// when the app is killed and reopened offline on a new day, the exact
+  /// date key misses, so we surface the latest cached entry instead.
+  Future<String?> mostRecentCacheKey(String prefix) async {
+    final row = await (db.select(db.responseCache)
+          ..where((t) => t.cacheKey.like('$prefix%'))
+          // cacheKey desc tie-breaks same-second writes; date-stamped keys
+          // sort chronologically, so the latest day wins on a tie.
+          ..orderBy([
+            (t) => OrderingTerm.desc(t.cachedAt),
+            (t) => OrderingTerm.desc(t.cacheKey),
+          ])
+          ..limit(1))
+        .getSingleOrNull();
+    return row?.cacheKey;
   }
 
   /// Merges pending SyncQueue state into a raw visit list from the server.

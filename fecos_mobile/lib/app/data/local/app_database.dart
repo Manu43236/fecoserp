@@ -79,6 +79,9 @@ class ResponseCache extends Table {
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'fecos_offline'));
 
+  /// In-memory executor for tests — bypasses the on-device file database.
+  AppDatabase.forTesting(super.executor);
+
   @override
   int get schemaVersion => 2;
 
