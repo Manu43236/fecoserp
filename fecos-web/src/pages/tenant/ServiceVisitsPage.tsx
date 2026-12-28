@@ -355,7 +355,10 @@ function VisitDrawer({ visit, onClose, onRefresh, wellOpts }: {
               <ClipboardList size={14} className="text-white" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-gray-900 truncate">{visit.name ?? visit.techName}</h2>
+              <h2 className="text-sm font-semibold text-gray-900 truncate">
+                {visit.refNumber && <span className="text-gray-400 font-mono mr-1.5">{visit.refNumber}</span>}
+                {visit.name ?? visit.techName}
+              </h2>
               <p className="text-xs text-gray-500 truncate">
                 {visit.techName} · {new Date(visit.visitDate + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
                 {visit.stops.length > 0 && ` · ${visit.stops[0].clientName} — ${visit.stops[0].leaseName}`}

@@ -68,7 +68,8 @@ class MyVisit {
 
   factory MyVisit.fromJson(Map<String, dynamic> j) => MyVisit(
         id: j['id'],
-        refNumber: j['refNumber'] as String?,
+        // API emits camelCase refNumber; accept snake_case defensively.
+        refNumber: (j['refNumber'] ?? j['ref_number']) as String?,
         name: j['name'] as String?,
         visitDate: j['visitDate'],
         status: j['status'],

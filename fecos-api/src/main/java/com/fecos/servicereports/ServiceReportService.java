@@ -454,7 +454,15 @@ public class ServiceReportService {
                                     hasReport
                             );
                         }).toList();
-        return new MyVisitResponse(v.getId(), v.getName(), v.getVisitDate().toString(), v.getStatus().name(), stops);
+        // Expose the SV code (SV-{tenant}-{seq}) so mobile list/dashboard cards
+        // can headline it instead of the long auto name. Persisted on create and
+        // backfilled by V87; if a legacy row is still null we derive it at read
+        // time from ref_seq (no write) so the code never silently vanishes.
+        String refNumber = v.getRefNumber();
+        if ((refNumber == null || refNumber.isBlank()) && v.getRefSeq() != null) {
+            refNumber = refNumberService.next(v.getTenantId(), "SV", v.getRefSeq());
+        }
+        return new MyVisitResponse(v.getId(), refNumber, v.getName(), v.getVisitDate().toString(), v.getStatus().name(), stops);
     }
 
     private TreatmentReportResponse toTreatmentReportResponse(ServiceReportEntity r) {
