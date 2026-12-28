@@ -259,6 +259,16 @@ class _MyVisitsScaffoldState extends State<_MyVisitsScaffold>
               selected: !active,
               onTap: _ctrl.clearFilter,
             ),
+            // Explicit Clear chip while a filter is active — removes guessing
+            // that "All" is also the reset. (batch 3 residual)
+            if (active)
+              InlineFilterChip(
+                label: 'Clear',
+                icon: Icons.close_rounded,
+                accent: AppColors.textSecondary,
+                selected: false,
+                onTap: _ctrl.clearFilter,
+              ),
             if (overdueCount > 0)
               InlineFilterChip(
                 label: 'Overdue',
@@ -1228,30 +1238,47 @@ class _VisitCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          visitName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary),
-                        ),
-                        if (visit.stops.isNotEmpty) ...[
-                          const SizedBox(height: 2),
+                    child: Builder(builder: (_) {
+                      // point 3 — lead with the short code (e.g. SV-02-7) when
+                      // present; demote the long auto name to a smaller line.
+                      final code = visit.refNumber?.isNotEmpty == true
+                          ? visit.refNumber!
+                          : null;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            '$clientLabel · $leaseLabel',
+                            code ?? visitName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                                fontSize: 13, color: AppColors.textSecondary),
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary),
                           ),
+                          if (visit.stops.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              '$clientLabel · $leaseLabel',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 13, color: AppColors.textSecondary),
+                            ),
+                          ],
+                          if (code != null && visitName != 'Service Visit') ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              visitName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 11, color: AppColors.textHint),
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
+                      );
+                    }),
                   ),
                   const SizedBox(width: 8),
                   _MiniDateChip(label: _formatDate(visit.visitDate)),

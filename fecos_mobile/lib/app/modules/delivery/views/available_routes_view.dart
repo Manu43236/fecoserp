@@ -6,6 +6,7 @@ import 'package:fecos_mobile/app/data/services/dio_service.dart';
 import 'package:fecos_mobile/app/data/services/connectivity_service.dart';
 import 'package:fecos_mobile/app/routes/app_pages.dart';
 import 'package:fecos_mobile/app/theme/app_theme.dart';
+import 'package:fecos_mobile/app/widgets/assignment_chip.dart';
 import 'package:fecos_mobile/app/widgets/fecos_shimmer.dart';
 import 'package:fecos_mobile/app/widgets/fecos_snackbar.dart';
 
@@ -338,6 +339,8 @@ class _AvailableCard extends StatelessWidget {
                 '${route.routeDateLabel} · ${route.stopCount} stop${route.stopCount == 1 ? '' : 's'}',
                 style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
+              const SizedBox(height: 6),
+              routeAssignmentChip(route), // point 2 — "Unassigned — available"
               if (route.stops.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(

@@ -8,6 +8,7 @@ import 'package:fecos_mobile/app/data/services/db_service.dart';
 import 'package:fecos_mobile/app/data/services/connectivity_service.dart';
 import 'package:fecos_mobile/app/data/services/sync_service.dart';
 import 'package:fecos_mobile/app/modules/auth/controllers/auth_controller.dart';
+import 'package:fecos_mobile/app/widgets/assignment_chip.dart';
 import 'package:fecos_mobile/app/modules/main/controllers/main_controller.dart';
 import 'package:fecos_mobile/app/theme/app_theme.dart';
 import 'package:fecos_mobile/app/routes/app_pages.dart';
@@ -226,6 +227,15 @@ class _MyRoutesViewState extends State<MyRoutesView> {
               selected: !_filterActive,
               onTap: _clearFilter,
             ),
+            // Explicit Clear chip while a filter is active. (batch 3 residual)
+            if (_filterActive)
+              InlineFilterChip(
+                label: 'Clear',
+                icon: Icons.close_rounded,
+                accent: AppColors.textSecondary,
+                selected: false,
+                onTap: _clearFilter,
+              ),
             InlineFilterChip(
               label: 'Overdue',
               icon: Icons.warning_amber_rounded,
@@ -750,6 +760,8 @@ class _RouteCard extends StatelessWidget {
                                 fontSize: 13,
                                 color: AppColors.textSecondary)),
                       ],
+                      const SizedBox(height: 4),
+                      routeAssignmentChip(route), // point 2
                     ],
                   ),
                 ),

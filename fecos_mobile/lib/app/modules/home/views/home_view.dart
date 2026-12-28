@@ -8,6 +8,7 @@ import 'package:fecos_mobile/app/modules/service_visit/controllers/service_visit
 import 'package:fecos_mobile/app/modules/main/controllers/main_controller.dart';
 import 'package:fecos_mobile/app/modules/main/views/ar_shell.dart';
 import 'package:fecos_mobile/app/theme/app_theme.dart';
+import 'package:fecos_mobile/app/widgets/assignment_chip.dart';
 import 'package:fecos_mobile/app/widgets/fecos_shimmer.dart';
 import 'package:fecos_mobile/app/widgets/fecos_snackbar.dart';
 import 'package:fecos_mobile/app/routes/app_pages.dart';
@@ -177,12 +178,18 @@ class _DualRoleHome extends StatelessWidget {
     final color = overdue || v.status == 'IN_PROGRESS'
         ? AppColors.warning
         : AppColors.info;
+    // point 3 — lead with the short code (SV-02-7) when present, not the long
+    // auto name. Assignment deferred: MyVisit has no assignee field.
+    final code = v.refNumber?.isNotEmpty == true ? v.refNumber! : null;
+    final name = v.name?.isNotEmpty == true ? v.name! : 'Service Visit';
     return _JobTile(
       icon: Icons.build_rounded,
       color: color,
-      title: v.name?.isNotEmpty == true ? v.name! : 'Service Visit',
-      subtitle:
-          '$wells well${wells == 1 ? '' : 's'} · ${_fmtVisitDate(v.visitDate)}',
+      typeLabel: 'Visit',
+      title: code ?? name,
+      subtitle: code != null
+          ? '$name · ${_fmtVisitDate(v.visitDate)}'
+          : '$wells well${wells == 1 ? '' : 's'} · ${_fmtVisitDate(v.visitDate)}',
       actionLabel: v.status == 'IN_PROGRESS' ? 'Open' : 'Start',
       overdue: overdue,
       onTap: () => _goToAppTab(AppTab.visits),
@@ -196,9 +203,11 @@ class _DualRoleHome extends StatelessWidget {
     return _JobTile(
       icon: Icons.local_shipping_rounded,
       color: color,
+      typeLabel: 'Route',
       title: r.refNumber ?? r.truckNumber ?? 'Route',
       subtitle:
           '${r.stopCount} stop${r.stopCount == 1 ? '' : 's'} · ${r.routeDateLabel}',
+      assignee: routeAssignmentChip(r),
       actionLabel: r.status == 'IN_PROGRESS' ? 'Continue' : 'Open',
       overdue: overdue,
       onTap: () =>
@@ -429,21 +438,27 @@ class _KpiCell extends StatelessWidget {
   final String value;
   final String label;
 
+  // A fully-zero metric reads muted so the eye lands on real numbers. (batch 3)
+  bool get _isZero => value == '0' || value == '0%' || value == '0/0';
+
   @override
   Widget build(BuildContext context) => Expanded(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
           child: Column(
             children: [
-              Icon(icon, size: 18, color: AppColors.primary),
+              Icon(icon,
+                  size: 18,
+                  color: _isZero ? AppColors.textHint : AppColors.primary),
               const SizedBox(height: 6),
               Text(value,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary)),
+                      color:
+                          _isZero ? AppColors.textHint : AppColors.textPrimary)),
               const SizedBox(height: 2),
               Text(label,
                   style: const TextStyle(
@@ -547,24 +562,28 @@ class _JobTile extends StatelessWidget {
   const _JobTile({
     required this.icon,
     required this.color,
+    required this.typeLabel,
     required this.title,
     required this.subtitle,
     required this.actionLabel,
     required this.overdue,
     required this.onTap,
+    this.assignee,
   });
   final IconData icon;
   final Color color;
+  final String typeLabel; // "Visit" / "Route" — instant type identity (point 1)
   final String title;
   final String subtitle;
   final String actionLabel;
   final bool overdue;
   final VoidCallback onTap;
+  final Widget? assignee; // assignment line, when the model carries it (point 2)
 
   @override
   Widget build(BuildContext context) => Semantics(
         button: true,
-        label: '$actionLabel $title',
+        label: '$typeLabel, $actionLabel $title',
         child: Container(
           margin: const EdgeInsets.only(bottom: 10),
           decoration: BoxDecoration(
@@ -605,6 +624,8 @@ class _JobTile extends StatelessWidget {
                       children: [
                         Row(
                           children: [
+                            _TypeChip(label: typeLabel, color: color),
+                            const SizedBox(width: 8),
                             Flexible(
                               child: Text(title,
                                   maxLines: 1,
@@ -640,6 +661,10 @@ class _JobTile extends StatelessWidget {
                             style: const TextStyle(
                                 fontSize: 12.5,
                                 color: AppColors.textSecondary)),
+                        if (assignee != null) ...[
+                          const SizedBox(height: 4),
+                          assignee!,
+                        ],
                       ],
                     ),
                   ),
@@ -662,6 +687,29 @@ class _JobTile extends StatelessWidget {
             ),
           ),
         ),
+      );
+}
+
+// Type identity chip — "Visit" / "Route" — so mixed job tiles are instantly
+// distinguishable at a glance alongside the leading icon. (batch 3, point 1)
+class _TypeChip extends StatelessWidget {
+  const _TypeChip({required this.label, required this.color});
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(label,
+            style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.3,
+                color: color)),
       );
 }
 
@@ -1251,8 +1299,13 @@ class _VisitCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // point 3 — short code leads; long name demoted below.
                       Text(
-                        visit.name ?? _fmtVisitDate(visit.visitDate),
+                        visit.refNumber?.isNotEmpty == true
+                            ? visit.refNumber!
+                            : (visit.name ?? _fmtVisitDate(visit.visitDate)),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
@@ -1267,6 +1320,17 @@ class _VisitCard extends StatelessWidget {
                           color: AppColors.textSecondary,
                         ),
                       ),
+                      if (visit.refNumber?.isNotEmpty == true &&
+                          visit.name?.isNotEmpty == true) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          visit.name!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 11, color: AppColors.textHint),
+                        ),
+                      ],
                     ],
                   ),
                 ),
