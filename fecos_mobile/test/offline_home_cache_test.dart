@@ -41,6 +41,19 @@ void main() {
     return cached == null ? const [] : jsonDecode(cached) as List;
   }
 
+  // Mirrors HomeController._cachedOverdueVisits + _overdueFromRaw: read the
+  // overdue cache, re-apply queued offline state, keep only still-open visits.
+  Future<List<dynamic>> offlineOverdueVisits(DbService d) async {
+    final cached = await d.getCachedResponse('st-overdue-visits');
+    if (cached == null) return const [];
+    final raw = (jsonDecode(cached) as List).cast<Map<String, dynamic>>();
+    final merged = await d.mergeQueuedState(raw);
+    return merged
+        .where((v) =>
+            v['status'] == 'SCHEDULED' || v['status'] == 'IN_PROGRESS')
+        .toList();
+  }
+
   test('Home visits + routes both survive kill, airplane mode and reopen',
       () async {
     // Online: each stream cached independently under its own key.
@@ -86,8 +99,44 @@ void main() {
     expect((await offlineRoutes(db)).length, 1);
   });
 
+  test('overdue visits survive kill, airplane mode and reopen', () async {
+    // The Home "Visits" count is overdue + today; overdue came from an
+    // online-only /my-visits/history call with no cache, so it read zero
+    // offline while overdue routes (cached with /routes) held. Now cached too.
+    await db.cacheResponse(
+        'st-overdue-visits',
+        jsonEncode([
+          {'id': 'ov1', 'status': 'SCHEDULED', 'stops': <dynamic>[]},
+          {'id': 'ov2', 'status': 'IN_PROGRESS', 'stops': <dynamic>[]},
+        ]));
+
+    expect((await offlineOverdueVisits(db)).length, 2,
+        reason: 'overdue visits must come back from cache, not read zero');
+  });
+
+  test('an overdue visit completed offline drops off the list', () async {
+    await db.cacheResponse(
+        'st-overdue-visits',
+        jsonEncode([
+          {'id': 'ov1', 'status': 'SCHEDULED', 'stops': <dynamic>[]},
+          {'id': 'ov2', 'status': 'SCHEDULED', 'stops': <dynamic>[]},
+        ]));
+    // Tech finished ov1 while offline — queued completion re-applied on read.
+    await db.db.into(db.db.syncQueue).insert(SyncQueueCompanion.insert(
+          entityType: 'complete-visit',
+          entityId: 'ov1',
+          operation: 'UPDATE',
+          payload: '{}',
+        ));
+
+    final open = await offlineOverdueVisits(db);
+    expect(open.map((v) => v['id']), ['ov2'],
+        reason: 'offline-completed overdue visit must drop off');
+  });
+
   test('nothing cached yields empty lists, not a crash', () async {
     expect(await offlineTodayVisits(db), isEmpty);
     expect(await offlineRoutes(db), isEmpty);
+    expect(await offlineOverdueVisits(db), isEmpty);
   });
 }

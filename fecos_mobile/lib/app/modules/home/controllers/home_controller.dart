@@ -119,24 +119,54 @@ class HomeController extends GetxController {
   String _fmt(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-  // Prior-day service visits still open. Online-only, non-fatal — on failure the
-  // overdue alert simply doesn't render. (P0-1)
+  // Prior-day service visits still open. Cached on its own key — mirroring the
+  // overdue-routes path, which survives offline because it rides the cached
+  // /routes fetch. Without this the Home "Visits" count (overdue + today) dropped
+  // to zero on a kill + airplane + reopen while routes held. Assigned-only by
+  // definition (/my-visits/history is scoped to the logged-in tech), so this
+  // never surfaces another tech's work offline. (P0-1)
   Future<void> _loadOverdueVisits() async {
-    if (!connectivity.isOnline.value) return;
-    try {
-      final yesterday = DateTime.now().subtract(const Duration(days: 1));
-      final res = await _dio.get<Map<String, dynamic>>(
-        '/my-visits/history',
-        queryParameters: {'from': '2000-01-01', 'to': _fmt(yesterday), 'size': 100},
-      );
-      final d = res.data!['data'] as Map<String, dynamic>;
-      overdueVisits.value = (d['content'] as List)
-          .map((v) => MyVisit.fromJson(v as Map<String, dynamic>))
-          .where((v) => v.status == 'SCHEDULED' || v.status == 'IN_PROGRESS')
-          .toList();
-    } on DioException {
-      // non-fatal — overdue alert just won't render
+    const cacheKey = 'st-overdue-visits';
+    if (connectivity.isOnline.value) {
+      try {
+        final yesterday = DateTime.now().subtract(const Duration(days: 1));
+        final res = await _dio.get<Map<String, dynamic>>(
+          '/my-visits/history',
+          queryParameters: {
+            'from': '2000-01-01',
+            'to': _fmt(yesterday),
+            'size': 100,
+          },
+        );
+        final content = ((res.data!['data'] as Map<String, dynamic>)['content']
+                as List)
+            .cast<Map<String, dynamic>>();
+        // Cache the raw server list; queued completions are re-applied on read
+        // so an overdue visit finished offline drops off the list.
+        await _dbService.cacheResponse(cacheKey, jsonEncode(content));
+        overdueVisits.value = await _overdueFromRaw(content);
+        return;
+      } on DioException {
+        // fall through to the cached copy below
+      }
     }
+    overdueVisits.value = await _cachedOverdueVisits();
+  }
+
+  Future<List<MyVisit>> _cachedOverdueVisits() async {
+    final cached = await _dbService.getCachedResponse('st-overdue-visits');
+    if (cached == null) return [];
+    return _overdueFromRaw(
+        (jsonDecode(cached) as List).cast<Map<String, dynamic>>());
+  }
+
+  // Apply queued offline state, then keep only still-open overdue visits.
+  Future<List<MyVisit>> _overdueFromRaw(List<Map<String, dynamic>> raw) async {
+    final merged = await _dbService.mergeQueuedState(raw);
+    return merged
+        .map(MyVisit.fromJson)
+        .where((v) => v.status == 'SCHEDULED' || v.status == 'IN_PROGRESS')
+        .toList();
   }
 
   Future<void> _loadServiceTechData() async {

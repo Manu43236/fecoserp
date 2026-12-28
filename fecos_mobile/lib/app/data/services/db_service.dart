@@ -90,7 +90,8 @@ class DbService extends GetxService {
         if (status == 'SCHEDULED') status = 'IN_PROGRESS';
       }
 
-      final stops = (v['stops'] as List).cast<Map<String, dynamic>>();
+      final stops =
+          (v['stops'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
       final mergedStops = stops.map((s) {
         if (pendingReportStopIds.contains(s['id'] as String?) &&
             s['hasReport'] != true) {
