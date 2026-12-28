@@ -94,7 +94,7 @@ class HomeView extends GetView<HomeController> {
 
 // ── Dual-role landing (Visits + Routes) ──────────────────────────────────────
 
-class _DualRoleHome extends StatelessWidget {
+class _DualRoleHome extends StatefulWidget {
   const _DualRoleHome({
     required this.visits,
     required this.routes,
@@ -110,7 +110,20 @@ class _DualRoleHome extends StatelessWidget {
   final SyncService syncService;
 
   @override
+  State<_DualRoleHome> createState() => _DualRoleHomeState();
+}
+
+class _DualRoleHomeState extends State<_DualRoleHome> {
+  // TODAY'S WORK is split into [Visits | Routes]; Visits is the default. (batch4)
+  int _tab = 0;
+
+  @override
   Widget build(BuildContext context) {
+    final visits = widget.visits;
+    final routes = widget.routes;
+    final overdueVisits = widget.overdueVisits;
+    final overdueRoutes = widget.overdueRoutes;
+
     final visitWells = visits.expand((v) => v.stops).toList();
     final wellsTotal = visitWells.length;
     final wellsDone = visitWells.where((s) => s.hasReport).length;
@@ -128,15 +141,20 @@ class _DualRoleHome extends StatelessWidget {
         .where((r) => r.status != 'COMPLETED' && r.status != 'CANCELLED')
         .toList();
 
-    // Today + overdue merged into one actionable job list (overdue first).
-    final jobTiles = <Widget>[
+    // One list per stream, overdue first. The segmented control picks which
+    // one shows — no more mixing visits and routes in a single feed. (batch4)
+    final visitTiles = <Widget>[
       for (final v in overdueVisits) _visitTile(v, overdue: true),
-      for (final r in overdueRoutes) _routeTile(r, overdue: true),
       for (final v in openVisits) _visitTile(v, overdue: false),
+    ];
+    final routeTiles = <Widget>[
+      for (final r in overdueRoutes) _routeTile(r, overdue: true),
       for (final r in openRoutes) _routeTile(r, overdue: false),
     ];
 
     final hasOverdue = overdueVisits.isNotEmpty || overdueRoutes.isNotEmpty;
+    final showVisits = _tab == 0;
+    final activeTiles = showVisits ? visitTiles : routeTiles;
 
     return SliverList(
       delegate: SliverChildListDelegate([
@@ -158,17 +176,24 @@ class _DualRoleHome extends StatelessWidget {
           donePct: donePct,
         ),
         const SizedBox(height: 16),
-        _HomeQuickActions(syncService: syncService),
+        _HomeQuickActions(syncService: widget.syncService),
         const SizedBox(height: 20),
         const _SectionLabel(
             icon: Icons.assignment_turned_in_rounded, label: "TODAY'S WORK"),
         const SizedBox(height: 10),
-        if (jobTiles.isEmpty)
-          const _AllClearCard()
+        _WorkTabBar(
+          selected: _tab,
+          visitCount: visitTiles.length,
+          routeCount: routeTiles.length,
+          onChanged: (i) => setState(() => _tab = i),
+        ),
+        const SizedBox(height: 12),
+        if (activeTiles.isEmpty)
+          _EmptyWorkCard(isVisits: showVisits)
         else
-          ...jobTiles,
+          ...activeTiles,
         const SizedBox(height: 16),
-        _HomeSyncLine(syncService: syncService),
+        _HomeSyncLine(syncService: widget.syncService),
       ]),
     );
   }
@@ -178,18 +203,19 @@ class _DualRoleHome extends StatelessWidget {
     final color = overdue || v.status == 'IN_PROGRESS'
         ? AppColors.warning
         : AppColors.info;
-    // point 3 — lead with the short code (SV-02-7) when present, not the long
-    // auto name. Assignment deferred: MyVisit has no assignee field.
+    // point 3 — never headline the long auto name. Lead with the SV code when
+    // the API sends it; otherwise a plain "Visit". (refNumber is absent from
+    // MyVisitResponse today — see report.)
     final code = v.refNumber?.isNotEmpty == true ? v.refNumber! : null;
-    final name = v.name?.isNotEmpty == true ? v.name! : 'Service Visit';
     return _JobTile(
       icon: Icons.build_rounded,
       color: color,
-      typeLabel: 'Visit',
-      title: code ?? name,
-      subtitle: code != null
-          ? '$name · ${_fmtVisitDate(v.visitDate)}'
-          : '$wells well${wells == 1 ? '' : 's'} · ${_fmtVisitDate(v.visitDate)}',
+      title: code ?? 'Visit',
+      subtitle:
+          '$wells well${wells == 1 ? '' : 's'} · ${_fmtVisitDate(v.visitDate)}',
+      // point 4 — these are the signed-in user's own visits.
+      assignee: const AssignmentChip(
+          kind: AssignmentKind.you, text: 'Assigned to you'),
       actionLabel: v.status == 'IN_PROGRESS' ? 'Open' : 'Start',
       overdue: overdue,
       onTap: () => _goToAppTab(AppTab.visits),
@@ -203,7 +229,6 @@ class _DualRoleHome extends StatelessWidget {
     return _JobTile(
       icon: Icons.local_shipping_rounded,
       color: color,
-      typeLabel: 'Route',
       title: r.refNumber ?? r.truckNumber ?? 'Route',
       subtitle:
           '${r.stopCount} stop${r.stopCount == 1 ? '' : 's'} · ${r.routeDateLabel}',
@@ -214,6 +239,125 @@ class _DualRoleHome extends StatelessWidget {
           Get.toNamed(Routes.deliveryDetail.replaceFirst(':id', r.id)),
     );
   }
+}
+
+// [Visits | Routes] segmented control for TODAY'S WORK, with live counts.
+class _WorkTabBar extends StatelessWidget {
+  const _WorkTabBar({
+    required this.selected,
+    required this.visitCount,
+    required this.routeCount,
+    required this.onChanged,
+  });
+  final int selected;
+  final int visitCount;
+  final int routeCount;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            _seg('Visits', visitCount, 0),
+            _seg('Routes', routeCount, 1),
+          ],
+        ),
+      );
+
+  Widget _seg(String label, int count, int index) {
+    final active = selected == index;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: active,
+        label: '$label, $count',
+        child: InkWell(
+          onTap: () => onChanged(index),
+          borderRadius: BorderRadius.circular(9),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            decoration: BoxDecoration(
+              color: active ? AppColors.primary : Colors.transparent,
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(label,
+                    style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color:
+                            active ? Colors.white : AppColors.textSecondary)),
+                const SizedBox(width: 6),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: active
+                        ? Colors.white.withValues(alpha: 0.25)
+                        : AppColors.border,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text('$count',
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: active
+                              ? Colors.white
+                              : AppColors.textSecondary)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// Per-tab empty state for TODAY'S WORK.
+class _EmptyWorkCard extends StatelessWidget {
+  const _EmptyWorkCard({required this.isVisits});
+  final bool isVisits;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceCard,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            Icon(
+                isVisits
+                    ? Icons.check_circle_rounded
+                    : Icons.local_shipping_rounded,
+                size: 22,
+                color: AppColors.success),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                isVisits
+                    ? 'No visits for today'
+                    : 'No routes for today',
+                style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary),
+              ),
+            ),
+          ],
+        ),
+      );
 }
 
 void _goToAppTab(AppTab tab) {
@@ -324,52 +468,6 @@ class _OverdueCountRow extends StatelessWidget {
               ],
             ),
           ),
-        ),
-      );
-}
-
-// ── All-clear card (shown when no job needs attention) ────────────────────────
-class _AllClearCard extends StatelessWidget {
-  const _AllClearCard();
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceCard,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: AppColors.success.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(Icons.check_circle_rounded,
-                  size: 20, color: AppColors.success),
-            ),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text("You're all caught up",
-                      style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary)),
-                  SizedBox(height: 2),
-                  Text('No visits or routes need attention right now',
-                      style: TextStyle(
-                          fontSize: 12, color: AppColors.textSecondary)),
-                ],
-              ),
-            ),
-          ],
         ),
       );
 }
@@ -562,7 +660,6 @@ class _JobTile extends StatelessWidget {
   const _JobTile({
     required this.icon,
     required this.color,
-    required this.typeLabel,
     required this.title,
     required this.subtitle,
     required this.actionLabel,
@@ -572,7 +669,6 @@ class _JobTile extends StatelessWidget {
   });
   final IconData icon;
   final Color color;
-  final String typeLabel; // "Visit" / "Route" — instant type identity (point 1)
   final String title;
   final String subtitle;
   final String actionLabel;
@@ -583,7 +679,7 @@ class _JobTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
         button: true,
-        label: '$typeLabel, $actionLabel $title',
+        label: '$actionLabel $title',
         child: Container(
           margin: const EdgeInsets.only(bottom: 10),
           decoration: BoxDecoration(
@@ -624,8 +720,6 @@ class _JobTile extends StatelessWidget {
                       children: [
                         Row(
                           children: [
-                            _TypeChip(label: typeLabel, color: color),
-                            const SizedBox(width: 8),
                             Flexible(
                               child: Text(title,
                                   maxLines: 1,
@@ -687,29 +781,6 @@ class _JobTile extends StatelessWidget {
             ),
           ),
         ),
-      );
-}
-
-// Type identity chip — "Visit" / "Route" — so mixed job tiles are instantly
-// distinguishable at a glance alongside the leading icon. (batch 3, point 1)
-class _TypeChip extends StatelessWidget {
-  const _TypeChip({required this.label, required this.color});
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Text(label,
-            style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.3,
-                color: color)),
       );
 }
 
@@ -1299,11 +1370,11 @@ class _VisitCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // point 3 — short code leads; long name demoted below.
+                      // point 3 — short code ONLY; never the long auto name.
                       Text(
                         visit.refNumber?.isNotEmpty == true
                             ? visit.refNumber!
-                            : (visit.name ?? _fmtVisitDate(visit.visitDate)),
+                            : 'Visit',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -1320,17 +1391,10 @@ class _VisitCard extends StatelessWidget {
                           color: AppColors.textSecondary,
                         ),
                       ),
-                      if (visit.refNumber?.isNotEmpty == true &&
-                          visit.name?.isNotEmpty == true) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          visit.name!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontSize: 11, color: AppColors.textHint),
-                        ),
-                      ],
+                      // point 4 — the signed-in tech's own visits.
+                      const SizedBox(height: 4),
+                      const AssignmentChip(
+                          kind: AssignmentKind.you, text: 'Assigned to you'),
                     ],
                   ),
                 ),

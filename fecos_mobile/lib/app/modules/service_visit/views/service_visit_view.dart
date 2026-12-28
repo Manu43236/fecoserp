@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:fecos_mobile/app/core/state/async_state.dart';
 import 'package:fecos_mobile/app/routes/app_pages.dart';
 import 'package:fecos_mobile/app/theme/app_theme.dart';
+import 'package:fecos_mobile/app/widgets/assignment_chip.dart';
 import 'package:fecos_mobile/app/widgets/fecos_shimmer.dart';
 import 'package:fecos_mobile/app/widgets/filter_status_grid.dart';
 import 'package:fecos_mobile/app/widgets/inline_filter_chip.dart';
@@ -1134,8 +1135,6 @@ class _VisitCard extends StatelessWidget {
     final leaseLabel =
         leases.length == 1 ? leases.first : 'Multiple leases';
     final progress = total > 0 ? completed / total : 0.0;
-    final visitName =
-        visit.name?.isNotEmpty == true ? visit.name! : 'Service Visit';
 
     return Obx(() {
       final isOnline = Get.find<ConnectivityService>().isOnline.value;
@@ -1145,7 +1144,7 @@ class _VisitCard extends StatelessWidget {
         children: [
           IgnorePointer(
             ignoring: isSyncing,
-            child: _buildCard(context, visitName, completed, total, hasSoar,
+            child: _buildCard(context, completed, total, hasSoar,
                 clientLabel, leaseLabel, progress),
           ),
           if (isSyncing)
@@ -1188,7 +1187,6 @@ class _VisitCard extends StatelessWidget {
 
   Widget _buildCard(
     BuildContext context,
-    String visitName,
     int completed,
     int total,
     bool hasSoar,
@@ -1239,8 +1237,9 @@ class _VisitCard extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Builder(builder: (_) {
-                      // point 3 — lead with the short code (e.g. SV-02-7) when
-                      // present; demote the long auto name to a smaller line.
+                      // point 3 — title is the short code ONLY (e.g. SV-02-7).
+                      // The long auto name (ZZ-TEST…) must never headline; when
+                      // no code is sent we fall back to a plain "Visit".
                       final code = visit.refNumber?.isNotEmpty == true
                           ? visit.refNumber!
                           : null;
@@ -1248,7 +1247,7 @@ class _VisitCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            code ?? visitName,
+                            code ?? 'Visit',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -1266,16 +1265,10 @@ class _VisitCard extends StatelessWidget {
                                   fontSize: 13, color: AppColors.textSecondary),
                             ),
                           ],
-                          if (code != null && visitName != 'Service Visit') ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              visitName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  fontSize: 11, color: AppColors.textHint),
-                            ),
-                          ],
+                          // point 4 — these are the signed-in user's own visits.
+                          const SizedBox(height: 4),
+                          const AssignmentChip(
+                              kind: AssignmentKind.you, text: 'Assigned to you'),
                         ],
                       );
                     }),
@@ -1721,8 +1714,9 @@ class _WellsBottomSheetState extends State<_WellsBottomSheet> {
     final unreported = total - completed;
     final isInProgress = _visit.status == 'IN_PROGRESS';
     final nextId = _nextStopId;
+    // point 3 — short code only; never the long auto name (ZZ-TEST…).
     final visitName =
-        _visit.name?.isNotEmpty == true ? _visit.name! : 'Service Visit';
+        _visit.refNumber?.isNotEmpty == true ? _visit.refNumber! : 'Visit';
 
     return DraggableScrollableSheet(
       initialChildSize: 0.55,
