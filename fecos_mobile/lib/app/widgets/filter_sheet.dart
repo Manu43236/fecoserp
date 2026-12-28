@@ -1,71 +1,131 @@
 import 'package:flutter/material.dart';
 import 'package:fecos_mobile/app/theme/app_theme.dart';
-import 'package:fecos_mobile/app/widgets/filter_status_grid.dart';
 
-/// Standard filter bottom sheet shared by Visits and Routes (batch 6).
+/// Right slide-over filter drawer shared by Visits and Routes (batch 7).
 ///
-/// Layout is the conventional modal pattern: drag handle, title + close X, a
-/// scrollable body (status single-select + date range), and a sticky Clear /
-/// Apply footer pinned above the safe area — never inside the drag/scroll zone.
+/// Myntra-style: an 85%-width panel that slides in from the right over a scrim,
+/// with a sticky header (title + close X), a scrollable body (multi-select
+/// status checkboxes + a From/To date range) and a sticky Clear / Apply footer.
 ///
-/// Semantics: status chips are [ChoiceChip]s (expose `selected`). Dates validate
-/// From <= To; Apply is disabled while invalid.
+/// Status is **multi-select**. The committed set excludes the "Any" sentinel —
+/// an empty set means "Any" (no status constraint). Selecting any concrete
+/// status unchecks "Any"; checking "Any" clears the set. [onApply] receives the
+/// set of selected keys (never containing `ANY`).
 ///
-/// Commit model: **Clear** resets the sheet's selections to defaults in place
-/// (it does not commit or close). **Apply** commits the current selections via
-/// [onApply] and closes. Dismissing (scrim / back / drag) discards any unapplied
-/// change — nothing is committed until Apply.
+/// Commit model: **Clear** resets the draft to defaults in place (no commit,
+/// no close). **Apply** commits via [onApply] and closes. Dismissing discards
+/// the draft. The scrim is intentionally non-dismissible — only the X (or system
+/// back) closes the drawer (global drawer rule).
 class FilterSheet extends StatefulWidget {
   const FilterSheet({
     super.key,
-    required this.title,
     required this.statusOptions,
-    required this.initialStatus,
+    required this.initialStatuses,
     required this.initialFrom,
     required this.initialTo,
     required this.onApply,
+    this.title = 'Filters',
     this.statusLabel = 'Status',
     this.firstDate,
     this.lastDate,
   });
 
+  /// Selectable keys in display order (e.g. `OVERDUE`, `SCHEDULED`, …). The
+  /// "Any" row is rendered by the sheet itself and is not part of this map.
+  final Map<String, String> statusOptions;
+  final String statusLabel;
   final String title;
 
-  /// Single-select options. Include the `null` key (default, e.g. "Any").
-  final Map<String?, String> statusOptions;
-  final String statusLabel;
-
-  final String? initialStatus;
+  final Set<String> initialStatuses;
   final DateTime? initialFrom;
   final DateTime? initialTo;
 
-  /// Commits the chosen filter. The caller closes nothing — the sheet pops itself.
-  final void Function(String? status, DateTime? from, DateTime? to) onApply;
+  /// Commits the chosen filter. The sheet pops itself after calling this.
+  final void Function(Set<String> statuses, DateTime? from, DateTime? to)
+  onApply;
 
   final DateTime? firstDate;
   final DateTime? lastDate;
 
   @override
   State<FilterSheet> createState() => _FilterSheetState();
+
+  /// Presents the drawer as a right slide-over with a scrim. Non-dismissible on
+  /// scrim tap — only the X or system back closes it.
+  static Future<void> show(
+    BuildContext context, {
+    required Map<String, String> statusOptions,
+    required Set<String> initialStatuses,
+    required DateTime? initialFrom,
+    required DateTime? initialTo,
+    required void Function(Set<String> statuses, DateTime? from, DateTime? to)
+    onApply,
+    String title = 'Filters',
+    String statusLabel = 'Status',
+    DateTime? firstDate,
+    DateTime? lastDate,
+  }) {
+    return showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      barrierLabel: 'Filters',
+      barrierColor: Colors.black54,
+      transitionDuration: const Duration(milliseconds: 240),
+      pageBuilder: (_, _, _) => Align(
+        alignment: Alignment.centerRight,
+        child: FractionallySizedBox(
+          widthFactor: 0.85,
+          heightFactor: 1,
+          child: Material(
+            color: AppColors.surfaceCard,
+            child: FilterSheet(
+              statusOptions: statusOptions,
+              initialStatuses: initialStatuses,
+              initialFrom: initialFrom,
+              initialTo: initialTo,
+              onApply: onApply,
+              title: title,
+              statusLabel: statusLabel,
+              firstDate: firstDate,
+              lastDate: lastDate,
+            ),
+          ),
+        ),
+      ),
+      transitionBuilder: (_, anim, _, child) => SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(1, 0),
+          end: Offset.zero,
+        ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+        child: child,
+      ),
+    );
+  }
 }
 
 class _FilterSheetState extends State<FilterSheet> {
-  String? _status;
+  late Set<String> _statuses;
   DateTime? _from;
   DateTime? _to;
 
   @override
   void initState() {
     super.initState();
-    _status = widget.initialStatus;
+    _statuses = {...widget.initialStatuses};
     _from = widget.initialFrom;
     _to = widget.initialTo;
   }
 
   bool get _dateInvalid =>
-      _from != null && _to != null && _dateOnly(_from!).isAfter(_dateOnly(_to!));
+      _from != null &&
+      _to != null &&
+      _dateOnly(_from!).isAfter(_dateOnly(_to!));
 
   static DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  void _toggle(String key, bool on) => setState(() {
+    _statuses = on ? {..._statuses, key} : ({..._statuses}..remove(key));
+  });
 
   Future<void> _pick(bool isFrom) async {
     final now = DateTime.now();
@@ -80,171 +140,189 @@ class _FilterSheetState extends State<FilterSheet> {
   }
 
   void _clear() => setState(() {
-        _status = null;
-        _from = null;
-        _to = null;
-      });
+    _statuses = {};
+    _from = null;
+    _to = null;
+  });
 
   void _apply() {
     if (_dateInvalid) return;
-    widget.onApply(_status, _from, _to);
+    widget.onApply(_statuses, _from, _to);
     Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
-    final maxH = MediaQuery.of(context).size.height * 0.85;
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.surfaceCard,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: maxH),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Drag handle
-              Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(top: 10, bottom: 10),
-                decoration: BoxDecoration(
-                    color: AppColors.border,
-                    borderRadius: BorderRadius.circular(2)),
-              ),
-              // Title + close
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 8, 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(widget.title,
-                          style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary)),
+    return SafeArea(
+      child: Column(
+        children: [
+          // Sticky header — title + close X.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 8, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.title,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 22),
-                      tooltip: 'Close',
-                      color: AppColors.textSecondary,
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1, color: AppColors.border),
-              // Scrollable body
-              Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _sectionLabel(widget.statusLabel),
-                      const SizedBox(height: 8),
-                      FilterStatusGrid(
-                        options: widget.statusOptions,
-                        selected: _status,
-                        onSelected: (k) => setState(() => _status = k),
-                      ),
-                      const SizedBox(height: 16),
-                      _sectionLabel('Date range'),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _dateBox(
-                              'From',
-                              _from,
-                              () => _pick(true),
-                              () => setState(() => _from = null),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _dateBox(
-                              'To',
-                              _to,
-                              () => _pick(false),
-                              () => setState(() => _to = null),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_dateInvalid) ...[
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            const Icon(Icons.error_outline_rounded,
-                                size: 15, color: AppColors.danger),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                'From date must be on or before To date',
-                                style: const TextStyle(
-                                    fontSize: 12, color: AppColors.danger),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ],
                   ),
                 ),
-              ),
-              // Sticky footer — above the safe area, outside the scroll zone.
-              Container(
-                decoration: const BoxDecoration(
-                  border: Border(top: BorderSide(color: AppColors.border)),
+                IconButton(
+                  icon: const Icon(Icons.close_rounded, size: 24),
+                  tooltip: 'Close',
+                  color: AppColors.textSecondary,
+                  onPressed: () => Navigator.of(context).pop(),
                 ),
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: _clear,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 48),
-                          side: const BorderSide(color: AppColors.border),
-                        ),
-                        child: const Text('Clear',
-                            style: TextStyle(color: AppColors.textSecondary)),
-                      ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, color: AppColors.border),
+          // Scrollable body.
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _sectionLabel(widget.statusLabel),
+                  const SizedBox(height: 4),
+                  // "Any" = empty set; checked when nothing is selected.
+                  _checkRow('Any', _statuses.isEmpty, (on) {
+                    if (on) setState(() => _statuses = {});
+                  }),
+                  for (final e in widget.statusOptions.entries)
+                    _checkRow(
+                      e.value,
+                      _statuses.contains(e.key),
+                      (on) => _toggle(e.key, on),
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: _dateInvalid ? null : _apply,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.white,
-                          disabledBackgroundColor:
-                              AppColors.primary.withValues(alpha: 0.4),
-                          disabledForegroundColor: Colors.white70,
-                          minimumSize: const Size(0, 48),
+                  const SizedBox(height: 16),
+                  _sectionLabel('Date range'),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _dateBox(
+                          'From',
+                          _from,
+                          () => _pick(true),
+                          () => setState(() => _from = null),
                         ),
-                        child: const Text('Apply'),
                       ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _dateBox(
+                          'To',
+                          _to,
+                          () => _pick(false),
+                          () => setState(() => _to = null),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_dateInvalid) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.error_outline_rounded,
+                          size: 15,
+                          color: AppColors.danger,
+                        ),
+                        const SizedBox(width: 6),
+                        const Expanded(
+                          child: Text(
+                            'From date must be on or before To date',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.danger,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
-                ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
+          // Sticky footer — Clear / Apply.
+          Container(
+            decoration: const BoxDecoration(
+              border: Border(top: BorderSide(color: AppColors.border)),
+            ),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _clear,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      side: const BorderSide(color: AppColors.border),
+                    ),
+                    child: const Text(
+                      'Clear',
+                      style: TextStyle(color: AppColors.textSecondary),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: _dateInvalid ? null : _apply,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor: AppColors.primary.withValues(
+                        alpha: 0.4,
+                      ),
+                      disabledForegroundColor: Colors.white70,
+                      minimumSize: const Size(0, 48),
+                    ),
+                    child: const Text('Apply'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _sectionLabel(String text) => Text(text,
-      style: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          color: AppColors.textSecondary));
+  Widget _sectionLabel(String text) => Text(
+    text,
+    style: const TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+      color: AppColors.textSecondary,
+    ),
+  );
+
+  Widget _checkRow(String label, bool checked, ValueChanged<bool> onChanged) {
+    return CheckboxListTile(
+      value: checked,
+      onChanged: (v) => onChanged(v ?? false),
+      title: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
+        ),
+      ),
+      activeColor: AppColors.primary,
+      controlAffinity: ListTileControlAffinity.leading,
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      visualDensity: VisualDensity.compact,
+    );
+  }
 
   Widget _dateBox(
     String label,
@@ -269,20 +347,25 @@ class _FilterSheetState extends State<FilterSheet> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(label,
-                      style: const TextStyle(
-                          fontSize: 11, color: AppColors.textHint)),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textHint,
+                    ),
+                  ),
                   const SizedBox(height: 2),
-                  Text(set ? _fmt(value) : 'Any',
-                      style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color:
-                              set ? AppColors.textPrimary : AppColors.textHint)),
+                  Text(
+                    set ? _fmt(value) : 'Any date',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: set ? AppColors.textPrimary : AppColors.textHint,
+                    ),
+                  ),
                 ],
               ),
             ),
-            // Clear-date affordance, only when a date is set.
             if (set)
               GestureDetector(
                 onTap: onClearDate,
@@ -292,8 +375,11 @@ class _FilterSheetState extends State<FilterSheet> {
                   label: 'Clear $label date',
                   child: const Padding(
                     padding: EdgeInsets.all(4),
-                    child: Icon(Icons.close_rounded,
-                        size: 16, color: AppColors.textHint),
+                    child: Icon(
+                      Icons.close_rounded,
+                      size: 16,
+                      color: AppColors.textHint,
+                    ),
                   ),
                 ),
               ),
@@ -304,8 +390,18 @@ class _FilterSheetState extends State<FilterSheet> {
   }
 
   static const _months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
   String _fmt(DateTime d) => '${_months[d.month - 1]} ${d.day}, ${d.year}';
 }

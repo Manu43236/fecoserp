@@ -36,17 +36,17 @@ class MyVisitStop {
   });
 
   factory MyVisitStop.fromJson(Map<String, dynamic> j) => MyVisitStop(
-        id: j['id'],
-        wellId: j['wellId'],
-        wellName: j['wellName'],
-        leaseName: j['leaseName'],
-        clientName: j['clientName'] ?? '',
-        sequence: j['sequence'],
-        status: j['status'],
-        hasSoar: j['hasSoar'] ?? false,
-        soarAcknowledged: j['soarAcknowledged'] ?? false,
-        hasReport: j['hasReport'] ?? false,
-      );
+    id: j['id'],
+    wellId: j['wellId'],
+    wellName: j['wellName'],
+    leaseName: j['leaseName'],
+    clientName: j['clientName'] ?? '',
+    sequence: j['sequence'],
+    status: j['status'],
+    hasSoar: j['hasSoar'] ?? false,
+    soarAcknowledged: j['soarAcknowledged'] ?? false,
+    hasReport: j['hasReport'] ?? false,
+  );
 }
 
 class MyVisit {
@@ -67,16 +67,16 @@ class MyVisit {
   });
 
   factory MyVisit.fromJson(Map<String, dynamic> j) => MyVisit(
-        id: j['id'],
-        // API emits camelCase refNumber; accept snake_case defensively.
-        refNumber: (j['refNumber'] ?? j['ref_number']) as String?,
-        name: j['name'] as String?,
-        visitDate: j['visitDate'],
-        status: j['status'],
-        stops: (j['stops'] as List)
-            .map((s) => MyVisitStop.fromJson(s as Map<String, dynamic>))
-            .toList(),
-      );
+    id: j['id'],
+    // API emits camelCase refNumber; accept snake_case defensively.
+    refNumber: (j['refNumber'] ?? j['ref_number']) as String?,
+    name: j['name'] as String?,
+    visitDate: j['visitDate'],
+    status: j['status'],
+    stops: (j['stops'] as List)
+        .map((s) => MyVisitStop.fromJson(s as Map<String, dynamic>))
+        .toList(),
+  );
 }
 
 class WellOption {
@@ -95,89 +95,113 @@ class WellOption {
   });
 
   factory WellOption.fromJson(Map<String, dynamic> j) => WellOption(
-        id: j['id'],
-        wellName: j['wellName'] ?? '',
-        leaseId: j['leaseId'] ?? '',
-        leaseName: j['leaseName'] ?? '',
-        clientName: j['clientName'] ?? '',
-      );
+    id: j['id'],
+    wellName: j['wellName'] ?? '',
+    leaseId: j['leaseId'] ?? '',
+    leaseName: j['leaseName'] ?? '',
+    clientName: j['clientName'] ?? '',
+  );
 }
 
 class ServiceVisitController extends GetxController {
-  final _dio          = Get.find<DioService>().dio;
+  final _dio = Get.find<DioService>().dio;
   final _connectivity = Get.find<ConnectivityService>();
-  final _dbService    = Get.find<DbService>();
+  final _dbService = Get.find<DbService>();
 
   AppDatabase get _db => _dbService.db;
 
   // ── Today tab ─────────────────────────────────────────────────────────
-  final state           = Rx<AsyncState<List<MyVisit>>>(const AsyncLoading());
-  final selectedDate    = Rx<DateTime>(DateTime.now());
-  final queuedVisitIds  = <String>{}.obs;
+  final state = Rx<AsyncState<List<MyVisit>>>(const AsyncLoading());
+  final selectedDate = Rx<DateTime>(DateTime.now());
+  final queuedVisitIds = <String>{}.obs;
 
   // ── Overdue (P0-5) — visits before today still SCHEDULED/IN_PROGRESS.
   // Surfaced as a banner on Today so prior pending work is never hidden.
-  final overdueVisits   = <MyVisit>[].obs;
+  final overdueVisits = <MyVisit>[].obs;
 
   String get _cacheKey => 'my-visits-${_fmt(selectedDate.value)}';
 
   // ── Upcoming tab ──────────────────────────────────────────────────────
-  final upcomingState   = Rx<AsyncState<List<MyVisit>>>(const AsyncLoading());
+  final upcomingState = Rx<AsyncState<List<MyVisit>>>(const AsyncLoading());
   final upcomingHasNext = false.obs;
   bool _upcomingLoading = false;
-  int  _upcomingPage    = 0;
+  int _upcomingPage = 0;
 
   // ── History tab ───────────────────────────────────────────────────────
-  final historyState    = Rx<AsyncState<List<MyVisit>>>(const AsyncLoading());
-  final historyHasNext  = false.obs;
-  bool _historyLoading  = false;
-  int  _historyPage     = 0;
+  final historyState = Rx<AsyncState<List<MyVisit>>>(const AsyncLoading());
+  final historyHasNext = false.obs;
+  bool _historyLoading = false;
+  int _historyPage = 0;
 
-  final historySearch   = ''.obs;
+  final historySearch = ''.obs;
   final historyDateChip = 'This Week'.obs;
   // P1 — History shows finished visits only (open ones live in Today/Upcoming/
   // Overdue), so default to COMPLETED instead of "all statuses".
-  final historyStatus   = Rx<String?>('COMPLETED');
+  final historyStatus = Rx<String?>('COMPLETED');
 
-  // ── Global filter (P0-6) — when active, the Today/Upcoming/History tabs are
-  // hidden and a single cross-status, date-ranged list is shown instead.
-  final filterStatus  = Rx<String?>(null); // null = any status
-  final filterFrom    = Rx<DateTime?>(null);
-  final filterTo      = Rx<DateTime?>(null);
-  final filterState   = Rx<AsyncState<List<MyVisit>>>(const AsyncLoading());
+  // ── Global filter (P0-6, batch 7) — when active, the Today/Upcoming/History
+  // tabs are hidden and a single cross-status, date-ranged list is shown. Status
+  // is multi-select: an empty set means "Any". The `OVERDUE` sentinel matches
+  // prior-day open (SCHEDULED / IN_PROGRESS) visits. Status is applied
+  // client-side (the backend filters a single status only); the date range is
+  // applied server-side via from/to.
+  static const overdueKey = 'OVERDUE';
+  final filterStatuses = Rx<Set<String>>({}); // empty = any status
+  final filterFrom = Rx<DateTime?>(null);
+  final filterTo = Rx<DateTime?>(null);
+  final filterState = Rx<AsyncState<List<MyVisit>>>(const AsyncLoading());
   final filterHasNext = false.obs;
   bool _filterLoading = false;
-  int  _filterPage    = 0;
+  int _filterPage = 0;
 
   bool get filterActive {
     // Read all three so an enclosing Obx tracks every observable (no `||`
     // short-circuit that would skip registering one of them).
-    final s = filterStatus.value;
+    final s = filterStatuses.value;
     final f = filterFrom.value;
     final t = filterTo.value;
-    return s != null || f != null || t != null;
+    return s.isNotEmpty || f != null || t != null;
   }
 
-  /// How many filter dimensions differ from default — drives the Filter badge.
-  /// Status counts as one; any date bound (From and/or To) counts as one. The
-  /// History tab's free-text search is a separate per-tab control, not part of
-  /// this global filter, so it is intentionally excluded. (batch 6)
+  /// How many filter chips are active — drives the Filter badge: one per
+  /// selected status plus one for the date range. The History tab's free-text
+  /// search is a separate per-tab control, intentionally excluded. (batch 7)
   int get filterCount {
-    final s = filterStatus.value;
+    final s = filterStatuses.value;
     final f = filterFrom.value;
     final t = filterTo.value;
-    return (s != null ? 1 : 0) + (f != null || t != null ? 1 : 0);
+    return s.length + (f != null || t != null ? 1 : 0);
   }
 
-  void applyFilter({String? status, DateTime? from, DateTime? to}) {
-    filterStatus.value = status;
+  static bool isOverdueVisit(MyVisit v) {
+    if (v.status != 'SCHEDULED' && v.status != 'IN_PROGRESS') return false;
+    final d = DateTime.tryParse(v.visitDate);
+    if (d == null) return false;
+    final now = DateTime.now();
+    return d.isBefore(DateTime(now.year, now.month, now.day));
+  }
+
+  bool _matchesStatusFilter(MyVisit v) {
+    final s = filterStatuses.value;
+    if (s.isEmpty) return true; // Any
+    if (s.contains(v.status)) return true;
+    if (s.contains(overdueKey) && isOverdueVisit(v)) return true;
+    return false;
+  }
+
+  void applyFilter({
+    required Set<String> statuses,
+    DateTime? from,
+    DateTime? to,
+  }) {
+    filterStatuses.value = {...statuses};
     filterFrom.value = from;
     filterTo.value = to;
     loadFiltered(reset: true);
   }
 
   void clearFilter() {
-    filterStatus.value = null;
+    filterStatuses.value = {};
     filterFrom.value = null;
     filterTo.value = null;
   }
@@ -195,7 +219,8 @@ class ServiceVisitController extends GetxController {
       'from': _fmt(filterFrom.value ?? DateTime(2000, 1, 1)),
       'to': _fmt(filterTo.value ?? DateTime(2999, 12, 31)),
     };
-    if (filterStatus.value != null) params['status'] = filterStatus.value;
+    // Status is filtered client-side (multi-select + OVERDUE); the endpoint
+    // only supports a single status, so we fetch the date range and narrow here.
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         '/my-visits/history',
@@ -204,6 +229,7 @@ class ServiceVisitController extends GetxController {
       final d = res.data!['data'] as Map<String, dynamic>;
       final items = (d['content'] as List)
           .map((v) => MyVisit.fromJson(v as Map<String, dynamic>))
+          .where(_matchesStatusFilter)
           .toList();
       filterHasNext.value = d['hasNext'] as bool;
       if (_filterPage == 0) {
@@ -243,7 +269,11 @@ class ServiceVisitController extends GetxController {
       final yesterday = DateTime.now().subtract(const Duration(days: 1));
       final res = await _dio.get<Map<String, dynamic>>(
         '/my-visits/history',
-        queryParameters: {'from': '2000-01-01', 'to': _fmt(yesterday), 'size': 100},
+        queryParameters: {
+          'from': '2000-01-01',
+          'to': _fmt(yesterday),
+          'size': 100,
+        },
       );
       final d = res.data!['data'] as Map<String, dynamic>;
       overdueVisits.value = (d['content'] as List)
@@ -267,8 +297,8 @@ class ServiceVisitController extends GetxController {
           '/my-visits',
           queryParameters: {'date': _fmt(selectedDate.value)},
         );
-        final serverRaw =
-            (res.data['data'] as List).cast<Map<String, dynamic>>();
+        final serverRaw = (res.data['data'] as List)
+            .cast<Map<String, dynamic>>();
         final raw = await _dbService.mergeQueuedState(serverRaw);
         await _dbService.cacheResponse(_cacheKey, jsonEncode(raw));
         queuedVisitIds.clear();
@@ -307,7 +337,9 @@ class ServiceVisitController extends GetxController {
       _upcomingPage++;
     } on Exception {
       if (upcomingState.value is AsyncLoading) {
-        upcomingState.value = const AsyncError('Failed to load upcoming visits');
+        upcomingState.value = const AsyncError(
+          'Failed to load upcoming visits',
+        );
       }
     } finally {
       _upcomingLoading = false;
@@ -381,12 +413,16 @@ class ServiceVisitController extends GetxController {
 
   Future<MyVisit?> startVisit(String visitId) async {
     if (!_connectivity.isOnline.value) {
-      await _db.into(_db.syncQueue).insert(SyncQueueCompanion.insert(
-        entityType: 'start-visit',
-        entityId:   visitId,
-        operation:  'UPDATE',
-        payload:    jsonEncode({'visitId': visitId}),
-      ));
+      await _db
+          .into(_db.syncQueue)
+          .insert(
+            SyncQueueCompanion.insert(
+              entityType: 'start-visit',
+              entityId: visitId,
+              operation: 'UPDATE',
+              payload: jsonEncode({'visitId': visitId}),
+            ),
+          );
       Get.find<SyncService>().pendingCount.value++;
       queuedVisitIds.add(visitId);
       FecosSnackbar.info('Saved Offline', 'Visit will sync when connected');
@@ -413,14 +449,21 @@ class ServiceVisitController extends GetxController {
 
   Future<MyVisit?> completeVisit(String visitId) async {
     if (!_connectivity.isOnline.value) {
-      await _db.into(_db.syncQueue).insert(SyncQueueCompanion.insert(
-        entityType: 'complete-visit',
-        entityId:   visitId,
-        operation:  'UPDATE',
-        payload:    jsonEncode({'visitId': visitId}),
-      ));
+      await _db
+          .into(_db.syncQueue)
+          .insert(
+            SyncQueueCompanion.insert(
+              entityType: 'complete-visit',
+              entityId: visitId,
+              operation: 'UPDATE',
+              payload: jsonEncode({'visitId': visitId}),
+            ),
+          );
       Get.find<SyncService>().pendingCount.value++;
-      FecosSnackbar.info('Saved Offline', 'Completion will sync when connected');
+      FecosSnackbar.info(
+        'Saved Offline',
+        'Completion will sync when connected',
+      );
       return _patchVisitInCache(visitId, 'COMPLETED');
     }
 
@@ -443,8 +486,7 @@ class ServiceVisitController extends GetxController {
   }
 
   // Updates the cached visit status and refreshes state — returns the updated visit
-  Future<MyVisit?> _patchVisitInCache(
-      String visitId, String newStatus) async {
+  Future<MyVisit?> _patchVisitInCache(String visitId, String newStatus) async {
     final cached = await _dbService.getCachedResponse(_cacheKey);
     if (cached == null) return null;
     final raw = (jsonDecode(cached) as List).cast<Map<String, dynamic>>();
@@ -466,8 +508,7 @@ class ServiceVisitController extends GetxController {
     final raw = (jsonDecode(cached) as List).cast<Map<String, dynamic>>();
     final visitIdx = raw.indexWhere((v) => v['id'] == visitId);
     if (visitIdx == -1) return;
-    final stops =
-        (raw[visitIdx]['stops'] as List).cast<Map<String, dynamic>>();
+    final stops = (raw[visitIdx]['stops'] as List).cast<Map<String, dynamic>>();
     final stopIdx = stops.indexWhere((s) => s['id'] == stopId);
     if (stopIdx == -1) return;
     stops[stopIdx] = {...stops[stopIdx], 'hasReport': true};
@@ -483,12 +524,9 @@ class ServiceVisitController extends GetxController {
 
   // Loads active wells for the self-scheduling picker. Online-only screen.
   Future<List<WellOption>> loadSchedulableWells() async {
-    final res = await _dio.get(
-      '/wells',
-      queryParameters: {'size': 500},
-    );
-    final content =
-        (res.data['data']['content'] as List).cast<Map<String, dynamic>>();
+    final res = await _dio.get('/wells', queryParameters: {'size': 500});
+    final content = (res.data['data']['content'] as List)
+        .cast<Map<String, dynamic>>();
     return content.map(WellOption.fromJson).toList();
   }
 
@@ -501,12 +539,15 @@ class ServiceVisitController extends GetxController {
     required List<String> wellIds,
   }) async {
     try {
-      await _dio.post('/service-visits', data: {
-        'name': name,
-        'visitDate': _fmt(date),
-        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
-        'wellIds': wellIds,
-      });
+      await _dio.post(
+        '/service-visits',
+        data: {
+          'name': name,
+          'visitDate': _fmt(date),
+          if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+          'wellIds': wellIds,
+        },
+      );
       await loadVisits();
       return true;
     } on Exception {

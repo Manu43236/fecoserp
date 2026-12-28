@@ -7,6 +7,7 @@ import 'package:fecos_mobile/app/routes/app_pages.dart';
 import 'package:fecos_mobile/app/theme/app_theme.dart';
 import 'package:fecos_mobile/app/widgets/assignment_chip.dart';
 import 'package:fecos_mobile/app/widgets/fecos_shimmer.dart';
+import 'package:fecos_mobile/app/widgets/applied_filter_chips.dart';
 import 'package:fecos_mobile/app/widgets/filter_bar_button.dart';
 import 'package:fecos_mobile/app/widgets/filter_sheet.dart';
 import 'package:fecos_mobile/app/data/services/sync_service.dart';
@@ -15,8 +16,19 @@ import 'package:fecos_mobile/app/widgets/fecos_snackbar.dart';
 import '../controllers/service_visit_controller.dart';
 
 const _months = [
-  '', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  '',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ];
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -29,6 +41,15 @@ String _formatDate(String date) {
 }
 
 String _fmtLabel(DateTime d) => '${_monthName(d.month)} ${d.day}, ${d.year}';
+
+// batch 7 — compact label for the applied date-range chip.
+String _dateRangeLabel(DateTime? from, DateTime? to) {
+  String d(DateTime x) => '${_monthName(x.month)} ${x.day}';
+  if (from != null && to != null) return '${d(from)} – ${d(to)}';
+  if (from != null) return 'From ${d(from)}';
+  if (to != null) return 'Until ${d(to)}';
+  return 'Date';
+}
 
 bool _isMissed(MyVisit v) {
   if (v.status != 'SCHEDULED' && v.status != 'IN_PROGRESS') return false;
@@ -46,10 +67,12 @@ Future<bool> _guardPendingWells(BuildContext context, MyVisit visit) async {
   await showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      icon: const Icon(Icons.pending_actions_rounded,
-          color: AppColors.warning, size: 32),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      icon: const Icon(
+        Icons.pending_actions_rounded,
+        color: AppColors.warning,
+        size: 32,
+      ),
       title: const Text('Wells still pending'),
       content: Text(
         '$unreported well${unreported == 1 ? '' : 's'} still '
@@ -75,8 +98,7 @@ class ServiceVisitView extends GetView<ServiceVisitController> {
 
   @override
   Widget build(BuildContext context) {
-    final argVisit =
-        Get.arguments is MyVisit ? Get.arguments as MyVisit : null;
+    final argVisit = Get.arguments is MyVisit ? Get.arguments as MyVisit : null;
     if (argVisit != null) return _VisitDetailView(visit: argVisit);
     return const _MyVisitsScaffold();
   }
@@ -183,9 +205,12 @@ class _MyVisitsScaffoldState extends State<_MyVisitsScaffold>
                   return;
                 }
                 switch (_tabIndex.value) {
-                  case 0: _ctrl.loadVisits();
-                  case 1: _ctrl.loadUpcoming(reset: true);
-                  case 2: _ctrl.loadHistory(reset: true);
+                  case 0:
+                    _ctrl.loadVisits();
+                  case 1:
+                    _ctrl.loadUpcoming(reset: true);
+                  case 2:
+                    _ctrl.loadHistory(reset: true);
                 }
               },
             ),
@@ -214,9 +239,9 @@ class _MyVisitsScaffoldState extends State<_MyVisitsScaffold>
               );
               return;
             }
-            Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => _CreateVisitView(ctrl: _ctrl),
-            ));
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => _CreateVisitView(ctrl: _ctrl)),
+            );
           },
         ),
       );
@@ -224,35 +249,34 @@ class _MyVisitsScaffoldState extends State<_MyVisitsScaffold>
   }
 
   void _openFilterSheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => FilterSheet(
-        title: 'Filter Visits',
-        statusOptions: const {
-          null: 'Any',
-          'SCHEDULED': 'Scheduled',
-          'IN_PROGRESS': 'In Progress',
-          'COMPLETED': 'Completed',
-          'CANCELLED': 'Cancelled',
-        },
-        initialStatus: _ctrl.filterStatus.value,
-        initialFrom: _ctrl.filterFrom.value,
-        initialTo: _ctrl.filterTo.value,
-        // Same data flow as before: nothing selected → clearFilter (shows the
-        // tabs again); otherwise applyFilter runs the cross-status ranged load.
-        onApply: (status, from, to) {
-          if (status == null && from == null && to == null) {
-            _ctrl.clearFilter();
-          } else {
-            _ctrl.applyFilter(status: status, from: from, to: to);
-          }
-        },
-      ),
+    FilterSheet.show(
+      context,
+      statusOptions: visitStatusLabels,
+      initialStatuses: _ctrl.filterStatuses.value,
+      initialFrom: _ctrl.filterFrom.value,
+      initialTo: _ctrl.filterTo.value,
+      // Nothing selected → clearFilter (shows the tabs again); otherwise
+      // applyFilter runs the cross-status ranged load.
+      onApply: (statuses, from, to) {
+        if (statuses.isEmpty && from == null && to == null) {
+          _ctrl.clearFilter();
+        } else {
+          _ctrl.applyFilter(statuses: statuses, from: from, to: to);
+        }
+      },
     );
   }
 }
+
+// batch 7 — shared status key → label map (also used for applied chips).
+// OVERDUE is a derived pseudo-status (prior-day open visits).
+const visitStatusLabels = <String, String>{
+  ServiceVisitController.overdueKey: 'Overdue',
+  'SCHEDULED': 'Scheduled',
+  'IN_PROGRESS': 'In Progress',
+  'COMPLETED': 'Completed',
+  'CANCELLED': 'Cancelled',
+};
 
 // ── Today tab ─────────────────────────────────────────────────────────────────
 
@@ -277,40 +301,41 @@ class _TodayTab extends StatelessWidget {
   }
 
   Widget _buildList(BuildContext context) {
-    return Obx(() => switch (ctrl.state.value) {
-          AsyncLoading() =>
-            const FecosListShimmer(itemCount: 4, itemHeight: 88),
-          AsyncError(:final message) => _ErrorBody(
-              message: message,
-              onRetry: ctrl.loadVisits,
+    return Obx(
+      () => switch (ctrl.state.value) {
+        AsyncLoading() => const FecosListShimmer(itemCount: 4, itemHeight: 88),
+        AsyncError(:final message) => _ErrorBody(
+          message: message,
+          onRetry: ctrl.loadVisits,
+        ),
+        AsyncSuccess(:final data) when data.isEmpty => _EmptyBody(
+          label: Obx(() {
+            final label = ctrl.isToday
+                ? 'today'
+                : _fmtLabel(ctrl.selectedDate.value);
+            return Text(
+              'No visits scheduled for $label',
+              style: TextStyle(color: Colors.grey[600], fontSize: 16),
+            );
+          }),
+        ),
+        AsyncSuccess(:final data) => RefreshIndicator(
+          onRefresh: ctrl.loadVisits,
+          child: ListView.separated(
+            // Bottom gap clears the "New Visit" FAB so the last card's
+            // Start Visit button is never covered. (P2-4)
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+            itemCount: data.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (_, i) => _VisitCard(
+              visit: data[i],
+              isQueued: ctrl.queuedVisitIds.contains(data[i].id),
             ),
-          AsyncSuccess(:final data) when data.isEmpty => _EmptyBody(
-              label: Obx(() {
-                final label = ctrl.isToday
-                    ? 'today'
-                    : _fmtLabel(ctrl.selectedDate.value);
-                return Text(
-                  'No visits scheduled for $label',
-                  style: TextStyle(color: Colors.grey[600], fontSize: 16),
-                );
-              }),
-            ),
-          AsyncSuccess(:final data) => RefreshIndicator(
-              onRefresh: ctrl.loadVisits,
-              child: ListView.separated(
-                // Bottom gap clears the "New Visit" FAB so the last card's
-                // Start Visit button is never covered. (P2-4)
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-                itemCount: data.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (_, i) => _VisitCard(
-                  visit: data[i],
-                  isQueued: ctrl.queuedVisitIds.contains(data[i].id),
-                ),
-              ),
-            ),
-          _ => const SizedBox(),
-        });
+          ),
+        ),
+        _ => const SizedBox(),
+      },
+    );
   }
 }
 
@@ -330,8 +355,11 @@ class _OverdueBanner extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
       child: Row(
         children: [
-          const Icon(Icons.history_toggle_off_rounded,
-              size: 20, color: AppColors.warning),
+          const Icon(
+            Icons.history_toggle_off_rounded,
+            size: 20,
+            color: AppColors.warning,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -349,9 +377,10 @@ class _OverdueBanner extends StatelessWidget {
             label: 'View overdue visits',
             child: TextButton.icon(
               onPressed: () => showOverdueVisitsSheet(context, ctrl),
-              icon: const Text('View',
-                  style: TextStyle(
-                      fontSize: 12, fontWeight: FontWeight.w700)),
+              icon: const Text(
+                'View',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
               label: const Icon(Icons.chevron_right_rounded, size: 18),
               style: TextButton.styleFrom(
                 foregroundColor: AppColors.warning,
@@ -399,14 +428,20 @@ void showOverdueVisitsSheet(BuildContext context, ServiceVisitController ctrl) {
               padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
               child: Row(
                 children: [
-                  Icon(Icons.history_toggle_off_rounded,
-                      size: 18, color: AppColors.warning),
+                  Icon(
+                    Icons.history_toggle_off_rounded,
+                    size: 18,
+                    color: AppColors.warning,
+                  ),
                   SizedBox(width: 8),
-                  Text('Overdue Visits',
-                      style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary)),
+                  Text(
+                    'Overdue Visits',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -418,8 +453,10 @@ void showOverdueVisitsSheet(BuildContext context, ServiceVisitController ctrl) {
                   return const Center(
                     child: Padding(
                       padding: EdgeInsets.all(32),
-                      child: Text('All caught up — no overdue visits',
-                          style: TextStyle(color: AppColors.textSecondary)),
+                      child: Text(
+                        'All caught up — no overdue visits',
+                        style: TextStyle(color: AppColors.textSecondary),
+                      ),
                     ),
                   );
                 }
@@ -451,85 +488,149 @@ class _NewVisitBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        decoration: const BoxDecoration(
-          color: AppColors.surfaceCard,
-          border: Border(top: BorderSide(color: AppColors.border)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-            child: SizedBox(
-              height: 48,
-              child: ElevatedButton.icon(
-                onPressed: onPressed,
-                icon: const Icon(Icons.add_rounded, size: 20),
-                label: const Text('New Visit'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                  textStyle: const TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w700),
-                ),
+    decoration: const BoxDecoration(
+      color: AppColors.surfaceCard,
+      border: Border(top: BorderSide(color: AppColors.border)),
+    ),
+    child: SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+        child: SizedBox(
+          height: 48,
+          child: ElevatedButton.icon(
+            onPressed: onPressed,
+            icon: const Icon(Icons.add_rounded, size: 20),
+            label: const Text('New Visit'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 // ── Filtered-only body (P0-6) ─────────────────────────────────────────────────
 
 String _statusName(String s) => switch (s) {
-      'SCHEDULED' => 'Scheduled',
-      'IN_PROGRESS' => 'In Progress',
-      'COMPLETED' => 'Completed',
-      'CANCELLED' => 'Cancelled',
-      _ => s,
-    };
+  'SCHEDULED' => 'Scheduled',
+  'IN_PROGRESS' => 'In Progress',
+  'COMPLETED' => 'Completed',
+  'CANCELLED' => 'Cancelled',
+  _ => s,
+};
 
 class _FilteredVisitsBody extends StatelessWidget {
   const _FilteredVisitsBody({required this.ctrl});
   final ServiceVisitController ctrl;
 
-  // point 2 — active filter + Clear now live in the always-visible status chip
-  // bar above, so this is just the list.
+  // batch 7 — applied-filter chips (one per status + one for the date range)
+  // sit above the list; each removes just its own dimension.
+  List<AppliedFilter> _chips() {
+    final chips = <AppliedFilter>[];
+    for (final key in ctrl.filterStatuses.value) {
+      chips.add(
+        AppliedFilter(
+          label: visitStatusLabels[key] ?? key,
+          onRemove: () {
+            final next = {...ctrl.filterStatuses.value}..remove(key);
+            if (next.isEmpty &&
+                ctrl.filterFrom.value == null &&
+                ctrl.filterTo.value == null) {
+              ctrl.clearFilter();
+            } else {
+              ctrl.applyFilter(
+                statuses: next,
+                from: ctrl.filterFrom.value,
+                to: ctrl.filterTo.value,
+              );
+            }
+          },
+        ),
+      );
+    }
+    if (ctrl.filterFrom.value != null || ctrl.filterTo.value != null) {
+      chips.add(
+        AppliedFilter(
+          label: _dateRangeLabel(ctrl.filterFrom.value, ctrl.filterTo.value),
+          onRemove: () {
+            if (ctrl.filterStatuses.value.isEmpty) {
+              ctrl.clearFilter();
+            } else {
+              ctrl.applyFilter(
+                statuses: ctrl.filterStatuses.value,
+                from: null,
+                to: null,
+              );
+            }
+          },
+        ),
+      );
+    }
+    return chips;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Obx(() => switch (ctrl.filterState.value) {
-          AsyncLoading() =>
-            const FecosListShimmer(itemCount: 4, itemHeight: 88),
-          AsyncError(:final message) => _ErrorBody(
-              message: message,
-              onRetry: () => ctrl.loadFiltered(reset: true),
-            ),
-          AsyncSuccess(:final data) when data.isEmpty => const _EmptyBody(
-              label: Text('No visits match this filter',
-                  style: TextStyle(color: Colors.grey, fontSize: 16),
-                  textAlign: TextAlign.center),
-            ),
-          AsyncSuccess(:final data) => RefreshIndicator(
-              onRefresh: () => ctrl.loadFiltered(reset: true),
-              child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-                itemCount: data.length + (ctrl.filterHasNext.value ? 1 : 0),
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (_, i) {
-                  if (i == data.length) {
-                    return _LoadMoreButton(onPressed: ctrl.loadFiltered);
-                  }
-                  return _VisitCard(
-                    visit: data[i],
-                    isQueued: ctrl.queuedVisitIds.contains(data[i].id),
-                    isMissed: _isMissed(data[i]),
-                  );
-                },
-              ),
-            ),
-          _ => const SizedBox(),
-        });
+    return Column(
+      children: [
+        Obx(
+          () => AppliedFilterChips(
+            filters: _chips(),
+            onClearAll: ctrl.clearFilter,
+          ),
+        ),
+        Expanded(child: _list()),
+      ],
+    );
+  }
+
+  Widget _list() {
+    return Obx(
+      () => switch (ctrl.filterState.value) {
+        AsyncLoading() => const FecosListShimmer(itemCount: 4, itemHeight: 88),
+        AsyncError(:final message) => _ErrorBody(
+          message: message,
+          onRetry: () => ctrl.loadFiltered(reset: true),
+        ),
+        AsyncSuccess(:final data) when data.isEmpty => const _EmptyBody(
+          label: Text(
+            'No visits match this filter',
+            style: TextStyle(color: Colors.grey, fontSize: 16),
+            textAlign: TextAlign.center,
+          ),
+        ),
+        AsyncSuccess(:final data) => RefreshIndicator(
+          onRefresh: () => ctrl.loadFiltered(reset: true),
+          child: ListView.separated(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+            itemCount: data.length + (ctrl.filterHasNext.value ? 1 : 0),
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (_, i) {
+              if (i == data.length) {
+                return _LoadMoreButton(onPressed: ctrl.loadFiltered);
+              }
+              return _VisitCard(
+                visit: data[i],
+                isQueued: ctrl.queuedVisitIds.contains(data[i].id),
+                isMissed: _isMissed(data[i]),
+              );
+            },
+          ),
+        ),
+        _ => const SizedBox(),
+      },
+    );
   }
 }
 
@@ -558,39 +659,39 @@ class _UpcomingTabState extends State<_UpcomingTab>
   Widget build(BuildContext context) {
     super.build(context);
     final ctrl = widget.ctrl;
-    return Obx(() => switch (ctrl.upcomingState.value) {
-          AsyncLoading() =>
-            const FecosListShimmer(itemCount: 4, itemHeight: 88),
-          AsyncError(:final message) => _ErrorBody(
-              message: message,
-              onRetry: () => ctrl.loadUpcoming(reset: true),
-            ),
-          AsyncSuccess(:final data) when data.isEmpty => const _EmptyBody(
-              label: Text(
-                'No upcoming visits scheduled',
-                style: TextStyle(color: Colors.grey, fontSize: 16),
-              ),
-            ),
-          AsyncSuccess(:final data) => RefreshIndicator(
-              onRefresh: () => ctrl.loadUpcoming(reset: true),
-              child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-                itemCount: data.length + (ctrl.upcomingHasNext.value ? 1 : 0),
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (_, i) {
-                  if (i == data.length) {
-                    return _LoadMoreButton(
-                        onPressed: ctrl.loadUpcoming);
-                  }
-                  return _VisitCard(
-                    visit: data[i],
-                    isQueued: ctrl.queuedVisitIds.contains(data[i].id),
-                  );
-                },
-              ),
-            ),
-          _ => const SizedBox(),
-        });
+    return Obx(
+      () => switch (ctrl.upcomingState.value) {
+        AsyncLoading() => const FecosListShimmer(itemCount: 4, itemHeight: 88),
+        AsyncError(:final message) => _ErrorBody(
+          message: message,
+          onRetry: () => ctrl.loadUpcoming(reset: true),
+        ),
+        AsyncSuccess(:final data) when data.isEmpty => const _EmptyBody(
+          label: Text(
+            'No upcoming visits scheduled',
+            style: TextStyle(color: Colors.grey, fontSize: 16),
+          ),
+        ),
+        AsyncSuccess(:final data) => RefreshIndicator(
+          onRefresh: () => ctrl.loadUpcoming(reset: true),
+          child: ListView.separated(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+            itemCount: data.length + (ctrl.upcomingHasNext.value ? 1 : 0),
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (_, i) {
+              if (i == data.length) {
+                return _LoadMoreButton(onPressed: ctrl.loadUpcoming);
+              }
+              return _VisitCard(
+                visit: data[i],
+                isQueued: ctrl.queuedVisitIds.contains(data[i].id),
+              );
+            },
+          ),
+        ),
+        _ => const SizedBox(),
+      },
+    );
   }
 }
 
@@ -686,13 +787,21 @@ class _HistoryTabState extends State<_HistoryTab>
                 decoration: InputDecoration(
                   hintText: 'Search by visit name…',
                   hintStyle: const TextStyle(
-                      fontSize: 13, color: AppColors.textHint),
-                  prefixIcon: const Icon(Icons.search,
-                      color: AppColors.textHint, size: 20),
+                    fontSize: 13,
+                    color: AppColors.textHint,
+                  ),
+                  prefixIcon: const Icon(
+                    Icons.search,
+                    color: AppColors.textHint,
+                    size: 20,
+                  ),
                   suffixIcon: _searchCtrl.text.isNotEmpty
                       ? IconButton(
-                          icon: const Icon(Icons.clear,
-                              size: 18, color: AppColors.textHint),
+                          icon: const Icon(
+                            Icons.clear,
+                            size: 18,
+                            color: AppColors.textHint,
+                          ),
                           onPressed: () {
                             _searchCtrl.clear();
                             _onSearchChanged('');
@@ -700,8 +809,7 @@ class _HistoryTabState extends State<_HistoryTab>
                         )
                       : null,
                   isDense: true,
-                  contentPadding:
-                      const EdgeInsets.symmetric(vertical: 10),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
                   filled: true,
                   fillColor: AppColors.surfaceCard,
                   border: OutlineInputBorder(
@@ -715,158 +823,160 @@ class _HistoryTabState extends State<_HistoryTab>
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
                     borderSide: const BorderSide(
-                        color: AppColors.primary, width: 1.5),
+                      color: AppColors.primary,
+                      width: 1.5,
+                    ),
                   ),
                 ),
               ),
               const SizedBox(height: 10),
               // Date range chips
-              Obx(() => SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: _dateChips.map((chip) {
-                        final selected =
-                            ctrl.historyDateChip.value == chip;
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(chip),
-                            selected: selected,
-                            onSelected: (_) => _setDateChip(chip),
-                            selectedColor: AppColors.primary,
-                            backgroundColor: AppColors.surfaceCard,
-                            labelStyle: TextStyle(
-                              fontSize: 12,
-                              fontWeight: selected
-                                  ? FontWeight.w700
-                                  : FontWeight.normal,
-                              color: selected
-                                  ? Colors.white
-                                  : AppColors.textSecondary,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(20),
-                              side: BorderSide(
-                                color: selected
-                                    ? AppColors.primary
-                                    : AppColors.border,
-                              ),
-                            ),
-                            showCheckmark: false,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 4),
+              Obx(
+                () => SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: _dateChips.map((chip) {
+                      final selected = ctrl.historyDateChip.value == chip;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(chip),
+                          selected: selected,
+                          onSelected: (_) => _setDateChip(chip),
+                          selectedColor: AppColors.primary,
+                          backgroundColor: AppColors.surfaceCard,
+                          labelStyle: TextStyle(
+                            fontSize: 12,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.normal,
+                            color: selected
+                                ? Colors.white
+                                : AppColors.textSecondary,
                           ),
-                        );
-                      }).toList(),
-                    ),
-                  )),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20),
+                            side: BorderSide(
+                              color: selected
+                                  ? AppColors.primary
+                                  : AppColors.border,
+                            ),
+                          ),
+                          showCheckmark: false,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
               const SizedBox(height: 8),
               // Status chips
-              Obx(() => SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children:
-                          _statusOptions.entries.map((entry) {
-                        final selected =
-                            ctrl.historyStatus.value == entry.key;
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(entry.value),
-                            selected: selected,
-                            onSelected: (_) => _setStatus(entry.key),
-                            selectedColor: AppColors.primary,
-                            backgroundColor: AppColors.surfaceCard,
-                            labelStyle: TextStyle(
-                              fontSize: 12,
-                              fontWeight: selected
-                                  ? FontWeight.w700
-                                  : FontWeight.normal,
-                              color: selected
-                                  ? Colors.white
-                                  : AppColors.textSecondary,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(20),
-                              side: BorderSide(
-                                color: selected
-                                    ? AppColors.primary
-                                    : AppColors.border,
-                              ),
-                            ),
-                            showCheckmark: false,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 4),
+              Obx(
+                () => SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: _statusOptions.entries.map((entry) {
+                      final selected = ctrl.historyStatus.value == entry.key;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(entry.value),
+                          selected: selected,
+                          onSelected: (_) => _setStatus(entry.key),
+                          selectedColor: AppColors.primary,
+                          backgroundColor: AppColors.surfaceCard,
+                          labelStyle: TextStyle(
+                            fontSize: 12,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.normal,
+                            color: selected
+                                ? Colors.white
+                                : AppColors.textSecondary,
                           ),
-                        );
-                      }).toList(),
-                    ),
-                  )),
-              // Clear-filter affordance (P0-6) — only when a filter is active.
-              Obx(() => _filtersActive
-                  ? Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton.icon(
-                        onPressed: _clearFilters,
-                        icon: const Icon(Icons.filter_alt_off_outlined,
-                            size: 16),
-                        label: const Text('Clear filters'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.primary,
-                          padding: EdgeInsets.zero,
-                          minimumSize: const Size(0, 32),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20),
+                            side: BorderSide(
+                              color: selected
+                                  ? AppColors.primary
+                                  : AppColors.border,
+                            ),
+                          ),
+                          showCheckmark: false,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
                         ),
-                      ),
-                    )
-                  : const SizedBox.shrink()),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
+              // Clear-filter affordance (P0-6) — only when a filter is active.
+              Obx(
+                () => _filtersActive
+                    ? Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: _clearFilters,
+                          icon: const Icon(
+                            Icons.filter_alt_off_outlined,
+                            size: 16,
+                          ),
+                          label: const Text('Clear filters'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.primary,
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(0, 32),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
             ],
           ),
         ),
         const Divider(height: 1, color: AppColors.border),
         // ── List ─────────────────────────────────────────────────────────
         Expanded(
-          child: Obx(() => switch (ctrl.historyState.value) {
-                AsyncLoading() =>
-                  const FecosListShimmer(itemCount: 4, itemHeight: 88),
-                AsyncError(:final message) => _ErrorBody(
-                    message: message,
-                    onRetry: () => ctrl.loadHistory(reset: true),
-                  ),
-                AsyncSuccess(:final data) when data.isEmpty =>
-                  const _EmptyBody(
-                    label: Text(
-                      'No visits found for the selected filters',
-                      style: TextStyle(
-                          color: Colors.grey, fontSize: 16),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                AsyncSuccess(:final data) => RefreshIndicator(
-                    onRefresh: () => ctrl.loadHistory(reset: true),
-                    child: ListView.separated(
-                      padding:
-                          const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                      itemCount:
-                          data.length + (ctrl.historyHasNext.value ? 1 : 0),
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(height: 10),
-                      itemBuilder: (_, i) {
-                        if (i == data.length) {
-                          return _LoadMoreButton(
-                              onPressed: ctrl.loadHistory);
-                        }
-                        return _VisitCard(
-                          visit: data[i],
-                          isQueued:
-                              ctrl.queuedVisitIds.contains(data[i].id),
-                          isMissed: _isMissed(data[i]),
-                        );
-                      },
-                    ),
-                  ),
-                _ => const SizedBox(),
-              }),
+          child: Obx(
+            () => switch (ctrl.historyState.value) {
+              AsyncLoading() => const FecosListShimmer(
+                itemCount: 4,
+                itemHeight: 88,
+              ),
+              AsyncError(:final message) => _ErrorBody(
+                message: message,
+                onRetry: () => ctrl.loadHistory(reset: true),
+              ),
+              AsyncSuccess(:final data) when data.isEmpty => const _EmptyBody(
+                label: Text(
+                  'No visits found for the selected filters',
+                  style: TextStyle(color: Colors.grey, fontSize: 16),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              AsyncSuccess(:final data) => RefreshIndicator(
+                onRefresh: () => ctrl.loadHistory(reset: true),
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                  itemCount: data.length + (ctrl.historyHasNext.value ? 1 : 0),
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) {
+                    if (i == data.length) {
+                      return _LoadMoreButton(onPressed: ctrl.loadHistory);
+                    }
+                    return _VisitCard(
+                      visit: data[i],
+                      isQueued: ctrl.queuedVisitIds.contains(data[i].id),
+                      isMissed: _isMissed(data[i]),
+                    );
+                  },
+                ),
+              ),
+              _ => const SizedBox(),
+            },
+          ),
         ),
       ],
     );
@@ -892,23 +1002,31 @@ class _VisitCard extends StatelessWidget {
     final hasSoar = visit.stops.any((s) => s.hasSoar && !s.soarAcknowledged);
 
     final clients = visit.stops.map((s) => s.clientName).toSet();
-    final leases  = visit.stops.map((s) => s.leaseName).toSet();
-    final clientLabel =
-        clients.length == 1 ? clients.first : 'Multiple clients';
-    final leaseLabel =
-        leases.length == 1 ? leases.first : 'Multiple leases';
+    final leases = visit.stops.map((s) => s.leaseName).toSet();
+    final clientLabel = clients.length == 1
+        ? clients.first
+        : 'Multiple clients';
+    final leaseLabel = leases.length == 1 ? leases.first : 'Multiple leases';
     final progress = total > 0 ? completed / total : 0.0;
 
     return Obx(() {
       final isOnline = Get.find<ConnectivityService>().isOnline.value;
       final isSyncing =
-          isOnline && Get.find<SyncService>().syncingVisitIds.contains(visit.id);
+          isOnline &&
+          Get.find<SyncService>().syncingVisitIds.contains(visit.id);
       return Stack(
         children: [
           IgnorePointer(
             ignoring: isSyncing,
-            child: _buildCard(context, completed, total, hasSoar,
-                clientLabel, leaseLabel, progress),
+            child: _buildCard(
+              context,
+              completed,
+              total,
+              hasSoar,
+              clientLabel,
+              leaseLabel,
+              progress,
+            ),
           ),
           if (isSyncing)
             Positioned.fill(
@@ -962,9 +1080,7 @@ class _VisitCard extends StatelessWidget {
         color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(14),
         border: isMissed
-            ? Border(
-                left: BorderSide(
-                    color: AppColors.warning, width: 4))
+            ? Border(left: BorderSide(color: AppColors.warning, width: 4))
             : null,
         boxShadow: [
           BoxShadow(
@@ -994,47 +1110,57 @@ class _VisitCard extends StatelessWidget {
                       color: _statusColor.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: Icon(Icons.build_rounded,
-                        size: 20, color: _statusColor),
+                    child: Icon(
+                      Icons.build_rounded,
+                      size: 20,
+                      color: _statusColor,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Builder(builder: (_) {
-                      // point 3 — title is the short code ONLY (e.g. SV-02-7).
-                      // The long auto name (ZZ-TEST…) must never headline; when
-                      // no code is sent we fall back to a plain "Visit".
-                      final code = visit.refNumber?.isNotEmpty == true
-                          ? visit.refNumber!
-                          : null;
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            code ?? 'Visit',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary),
-                          ),
-                          if (visit.stops.isNotEmpty) ...[
-                            const SizedBox(height: 2),
+                    child: Builder(
+                      builder: (_) {
+                        // point 3 — title is the short code ONLY (e.g. SV-02-7).
+                        // The long auto name (ZZ-TEST…) must never headline; when
+                        // no code is sent we fall back to a plain "Visit".
+                        final code = visit.refNumber?.isNotEmpty == true
+                            ? visit.refNumber!
+                            : null;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Text(
-                              '$clientLabel · $leaseLabel',
+                              code ?? 'Visit',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                  fontSize: 13, color: AppColors.textSecondary),
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            if (visit.stops.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                '$clientLabel · $leaseLabel',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                            // point 4 — these are the signed-in user's own visits.
+                            const SizedBox(height: 4),
+                            const AssignmentChip(
+                              kind: AssignmentKind.you,
+                              text: 'Assigned to you',
                             ),
                           ],
-                          // point 4 — these are the signed-in user's own visits.
-                          const SizedBox(height: 4),
-                          const AssignmentChip(
-                              kind: AssignmentKind.you, text: 'Assigned to you'),
-                        ],
-                      );
-                    }),
+                        );
+                      },
+                    ),
                   ),
                   const SizedBox(width: 8),
                   _MiniDateChip(label: _formatDate(visit.visitDate)),
@@ -1049,17 +1175,21 @@ class _VisitCard extends StatelessWidget {
                   else
                     _StatusChip(status: visit.status),
                   const Spacer(),
-                  const Icon(Icons.water_drop_rounded,
-                      size: 14, color: AppColors.textHint),
+                  const Icon(
+                    Icons.water_drop_rounded,
+                    size: 14,
+                    color: AppColors.textHint,
+                  ),
                   const SizedBox(width: 4),
                   Text(
                     visit.status == 'IN_PROGRESS'
                         ? '$completed/$total'
                         : '$total well${total == 1 ? '' : 's'}',
                     style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                 ],
               ),
@@ -1075,17 +1205,21 @@ class _VisitCard extends StatelessWidget {
                           value: progress,
                           backgroundColor: AppColors.border,
                           valueColor: const AlwaysStoppedAnimation<Color>(
-                              AppColors.warning),
+                            AppColors.warning,
+                          ),
                           minHeight: 6,
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Text('${(progress * 100).round()}%',
-                        style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.warning)),
+                    Text(
+                      '${(progress * 100).round()}%',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.warning,
+                      ),
+                    ),
                   ],
                 ),
               ],
@@ -1094,25 +1228,26 @@ class _VisitCard extends StatelessWidget {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    const Icon(Icons.cloud_off_rounded,
-                        size: 13, color: AppColors.warning),
+                    const Icon(
+                      Icons.cloud_off_rounded,
+                      size: 13,
+                      color: AppColors.warning,
+                    ),
                     const SizedBox(width: 5),
                     const Expanded(
                       child: Text(
                         'Saved offline · will sync when connected',
                         style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.warning),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.warning,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ],
-              if (hasSoar) ...[
-                const SizedBox(height: 8),
-                _SoarBadge(),
-              ],
+              if (hasSoar) ...[const SizedBox(height: 8), _SoarBadge()],
               // Start button for SCHEDULED
               if (visit.status == 'SCHEDULED') ...[
                 const SizedBox(height: 14),
@@ -1128,12 +1263,14 @@ class _VisitCard extends StatelessWidget {
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
                       elevation: 0,
-                      padding:
-                          const EdgeInsets.symmetric(vertical: 10),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
                       shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10)),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                       textStyle: const TextStyle(
-                          fontSize: 14, fontWeight: FontWeight.w600),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
@@ -1160,7 +1297,8 @@ class _VisitCard extends StatelessWidget {
         context: context,
         builder: (ctx) => Dialog(
           shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20)),
+            borderRadius: BorderRadius.circular(20),
+          ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
             child: Column(
@@ -1173,30 +1311,38 @@ class _VisitCard extends StatelessWidget {
                     color: AppColors.primary.withValues(alpha: 0.1),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.play_circle_rounded,
-                      color: AppColors.primary, size: 32),
+                  child: const Icon(
+                    Icons.play_circle_rounded,
+                    color: AppColors.primary,
+                    size: 32,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 const Text(
                   'Start Visit',
                   style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   _formatDate(visit.visitDate),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                      fontSize: 13, color: AppColors.textSecondary),
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   '${visit.stops.length} well${visit.stops.length == 1 ? '' : 's'} to service',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                      fontSize: 13, color: AppColors.textSecondary),
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
                 const SizedBox(height: 24),
                 Row(
@@ -1205,15 +1351,16 @@ class _VisitCard extends StatelessWidget {
                       child: OutlinedButton(
                         onPressed: () => Navigator.pop(ctx, false),
                         style: OutlinedButton.styleFrom(
-                          side:
-                              const BorderSide(color: AppColors.border),
+                          side: const BorderSide(color: AppColors.border),
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                           minimumSize: const Size(0, 44),
                         ),
-                        child: const Text('Not yet',
-                            style: TextStyle(
-                                color: AppColors.textSecondary)),
+                        child: const Text(
+                          'Not yet',
+                          style: TextStyle(color: AppColors.textSecondary),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -1224,12 +1371,14 @@ class _VisitCard extends StatelessWidget {
                           backgroundColor: AppColors.primary,
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                           minimumSize: const Size(0, 44),
                         ),
-                        child: const Text('Start',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w700)),
+                        child: const Text(
+                          'Start',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
                       ),
                     ),
                   ],
@@ -1292,9 +1441,7 @@ class _VisitDetailViewState extends State<_VisitDetailView> {
     ctrl.loadVisits().then((_) {
       final state = ctrl.state.value;
       if (state is AsyncSuccess<List<MyVisit>>) {
-        final updated = state.data.firstWhereOrNull(
-          (v) => v.id == _visit.id,
-        );
+        final updated = state.data.firstWhereOrNull((v) => v.id == _visit.id);
         if (updated != null && mounted) {
           setState(() => _visit = updated);
         }
@@ -1312,9 +1459,9 @@ class _VisitDetailViewState extends State<_VisitDetailView> {
     final nextStopId = _visit.stops
         .where((s) => !s.hasReport)
         .fold<MyVisitStop?>(
-            null,
-            (prev, s) =>
-                prev == null || s.sequence < prev.sequence ? s : prev)
+          null,
+          (prev, s) => prev == null || s.sequence < prev.sequence ? s : prev,
+        )
         ?.id;
 
     return Scaffold(
@@ -1332,7 +1479,11 @@ class _VisitDetailViewState extends State<_VisitDetailView> {
       ),
       body: ListView.builder(
         padding: EdgeInsets.fromLTRB(
-            16, 16, 16, _visit.status == 'IN_PROGRESS' ? 88 : 16),
+          16,
+          16,
+          16,
+          _visit.status == 'IN_PROGRESS' ? 88 : 16,
+        ),
         itemCount: leases.length + (_visit.status == 'IN_PROGRESS' ? 1 : 0),
         itemBuilder: (_, i) {
           if (i == 0 && _visit.status == 'IN_PROGRESS') {
@@ -1367,7 +1518,9 @@ class _VisitDetailViewState extends State<_VisitDetailView> {
                       Text(
                         clientName,
                         style: const TextStyle(
-                            color: AppColors.textSecondary, fontSize: 11),
+                          color: AppColors.textSecondary,
+                          fontSize: 11,
+                        ),
                       ),
                   ],
                 ),
@@ -1398,11 +1551,13 @@ class _VisitDetailViewState extends State<_VisitDetailView> {
                     foregroundColor: Colors.white,
                     minimumSize: const Size.fromHeight(48),
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
-                  child: const Text('Complete Visit',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w600, fontSize: 15)),
+                  child: const Text(
+                    'Complete Visit',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                  ),
                 ),
               ),
             )
@@ -1442,9 +1597,9 @@ class _WellsBottomSheetState extends State<_WellsBottomSheet> {
   String? get _nextStopId => _visit.stops
       .where((s) => !s.hasReport)
       .fold<MyVisitStop?>(
-          null,
-          (prev, s) =>
-              prev == null || s.sequence < prev.sequence ? s : prev)
+        null,
+        (prev, s) => prev == null || s.sequence < prev.sequence ? s : prev,
+      )
       ?.id;
 
   void _onStopReturned(bool? submitted) {
@@ -1478,8 +1633,9 @@ class _WellsBottomSheetState extends State<_WellsBottomSheet> {
     final isInProgress = _visit.status == 'IN_PROGRESS';
     final nextId = _nextStopId;
     // point 3 — short code only; never the long auto name (ZZ-TEST…).
-    final visitName =
-        _visit.refNumber?.isNotEmpty == true ? _visit.refNumber! : 'Visit';
+    final visitName = _visit.refNumber?.isNotEmpty == true
+        ? _visit.refNumber!
+        : 'Visit';
 
     return DraggableScrollableSheet(
       initialChildSize: 0.55,
@@ -1514,16 +1670,18 @@ class _WellsBottomSheetState extends State<_WellsBottomSheet> {
                         Text(
                           visitName,
                           style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary),
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           '$total well${total == 1 ? '' : 's'} · $completed done',
                           style: const TextStyle(
-                              fontSize: 13,
-                              color: AppColors.textSecondary),
+                            fontSize: 13,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                       ],
                     ),
@@ -1536,15 +1694,18 @@ class _WellsBottomSheetState extends State<_WellsBottomSheet> {
             if (isInProgress)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child:
-                    _StatusBanner(allDone: allDone, unreported: unreported),
+                child: _StatusBanner(allDone: allDone, unreported: unreported),
               ),
             const Divider(height: 1, color: AppColors.border),
             Expanded(
               child: ListView.separated(
                 controller: scrollController,
                 padding: EdgeInsets.fromLTRB(
-                    16, 12, 16, isInProgress ? 80 : 20),
+                  16,
+                  12,
+                  16,
+                  isInProgress ? 80 : 20,
+                ),
                 itemCount: stops.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (_, i) => _StopCard(
@@ -1566,11 +1727,16 @@ class _WellsBottomSheetState extends State<_WellsBottomSheet> {
                       foregroundColor: Colors.white,
                       minimumSize: const Size.fromHeight(48),
                       shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
-                    child: const Text('Complete Visit',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w600, fontSize: 15)),
+                    child: const Text(
+                      'Complete Visit',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -1602,8 +1768,8 @@ class _StopCard extends StatelessWidget {
     final accentColor = hasPendingSoar
         ? AppColors.danger
         : stop.hasReport
-            ? AppColors.success
-            : AppColors.primary;
+        ? AppColors.success
+        : AppColors.primary;
 
     return Container(
       decoration: BoxDecoration(
@@ -1613,8 +1779,8 @@ class _StopCard extends StatelessWidget {
           color: hasPendingSoar
               ? AppColors.danger.withValues(alpha: 0.4)
               : isNext
-                  ? AppColors.primary.withValues(alpha: 0.4)
-                  : AppColors.border,
+              ? AppColors.primary.withValues(alpha: 0.4)
+              : AppColors.border,
           width: isNext ? 1.5 : 1,
         ),
       ),
@@ -1622,11 +1788,11 @@ class _StopCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         onTap: stop.hasReport
             ? () => Get.toNamed(
-                  Routes.reportView
-                      .replaceFirst(':visitId', visitId)
-                      .replaceFirst(':stopId', stop.id),
-                  arguments: stop,
-                )
+                Routes.reportView
+                    .replaceFirst(':visitId', visitId)
+                    .replaceFirst(':stopId', stop.id),
+                arguments: stop,
+              )
             : () async {
                 final result = await Get.toNamed(
                   Routes.wellStop
@@ -1666,17 +1832,22 @@ class _StopCard extends StatelessWidget {
                     Row(
                       children: [
                         Expanded(
-                          child: Text(stop.wellName,
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 14,
-                                  color: AppColors.textPrimary)),
+                          child: Text(
+                            stop.wellName,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
                         ),
                         if (isNext) ...[
                           const SizedBox(width: 6),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 7, vertical: 2),
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
                               color: AppColors.primary,
                               borderRadius: BorderRadius.circular(6),
@@ -1684,9 +1855,10 @@ class _StopCard extends StatelessWidget {
                             child: const Text(
                               'Next',
                               style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white),
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
                             ),
                           ),
                         ],
@@ -1704,14 +1876,23 @@ class _StopCard extends StatelessWidget {
                 ),
               ),
               if (stop.hasReport)
-                const Icon(Icons.check_circle_rounded,
-                    color: AppColors.success, size: 22)
+                const Icon(
+                  Icons.check_circle_rounded,
+                  color: AppColors.success,
+                  size: 22,
+                )
               else
-                Icon(Icons.radio_button_unchecked_rounded,
-                    color: AppColors.textHint, size: 22),
+                Icon(
+                  Icons.radio_button_unchecked_rounded,
+                  color: AppColors.textHint,
+                  size: 22,
+                ),
               const SizedBox(width: 4),
-              const Icon(Icons.chevron_right_rounded,
-                  color: AppColors.textHint, size: 18),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.textHint,
+                size: 18,
+              ),
             ],
           ),
         ),
@@ -1729,26 +1910,32 @@ class _MiniDateChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.border),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(color: AppColors.border),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(
+          Icons.event_rounded,
+          size: 12,
+          color: AppColors.textSecondary,
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.event_rounded,
-                size: 12, color: AppColors.textSecondary),
-            const SizedBox(width: 4),
-            Text(label,
-                style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondary)),
-          ],
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textSecondary,
+          ),
         ),
-      );
+      ],
+    ),
+  );
 }
 
 class _StatusChip extends StatelessWidget {
@@ -1758,11 +1945,11 @@ class _StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, color) = switch (status) {
-      'SCHEDULED'   => ('Scheduled', Colors.blue),
+      'SCHEDULED' => ('Scheduled', Colors.blue),
       'IN_PROGRESS' => ('In Progress', Colors.orange),
-      'COMPLETED'   => ('Completed', Colors.green),
-      'CANCELLED'   => ('Cancelled', Colors.grey),
-      _             => (status, Colors.grey),
+      'COMPLETED' => ('Completed', Colors.green),
+      'CANCELLED' => ('Cancelled', Colors.grey),
+      _ => (status, Colors.grey),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -1770,9 +1957,14 @@ class _StatusChip extends StatelessWidget {
         color: color.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Text(label,
-          style: TextStyle(
-              color: color, fontSize: 11, fontWeight: FontWeight.w600)),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 }
@@ -1791,11 +1983,14 @@ class _OverduePrimaryChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.warning.withValues(alpha: 0.5)),
       ),
-      child: Text('Overdue — was ${_statusName(status)}',
-          style: const TextStyle(
-              color: AppColors.warning,
-              fontSize: 11,
-              fontWeight: FontWeight.w700)),
+      child: Text(
+        'Overdue — was ${_statusName(status)}',
+        style: const TextStyle(
+          color: AppColors.warning,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
     );
   }
 }
@@ -1823,9 +2018,7 @@ class _StatusBanner extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            allDone
-                ? Icons.check_circle_rounded
-                : Icons.info_outline_rounded,
+            allDone ? Icons.check_circle_rounded : Icons.info_outline_rounded,
             size: 18,
             color: allDone ? AppColors.success : AppColors.warning,
           ),
@@ -1862,10 +2055,13 @@ class _LoadMoreButton extends StatelessWidget {
           style: OutlinedButton.styleFrom(
             side: const BorderSide(color: AppColors.primary),
             shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10)),
+              borderRadius: BorderRadius.circular(10),
+            ),
           ),
-          child: const Text('Load more',
-              style: TextStyle(color: AppColors.primary)),
+          child: const Text(
+            'Load more',
+            style: TextStyle(color: AppColors.primary),
+          ),
         ),
       ),
     );
@@ -1926,14 +2122,20 @@ class _SoarBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.warning_amber_rounded,
-              size: 11, color: Colors.red.shade700),
+          Icon(
+            Icons.warning_amber_rounded,
+            size: 11,
+            color: Colors.red.shade700,
+          ),
           const SizedBox(width: 3),
-          Text('SOAR',
-              style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.red.shade700)),
+          Text(
+            'SOAR',
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: Colors.red.shade700,
+            ),
+          ),
         ],
       ),
     );
@@ -1950,11 +2152,14 @@ class _AckedBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(4),
         border: Border.all(color: Colors.amber.shade300),
       ),
-      child: Text('SOAR ✓',
-          style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: Colors.amber.shade800)),
+      child: Text(
+        'SOAR ✓',
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          color: Colors.amber.shade800,
+        ),
+      ),
     );
   }
 }
@@ -2016,7 +2221,9 @@ class _CreateVisitViewState extends State<_CreateVisitView> {
     }
     if (!widget.ctrl.isOnline) {
       return FecosSnackbar.error(
-          'Offline', 'Connect to the internet to create a schedule');
+        'Offline',
+        'Connect to the internet to create a schedule',
+      );
     }
     setState(() => _saving = true);
     final ok = await widget.ctrl.createSelfVisit(
@@ -2052,11 +2259,14 @@ class _CreateVisitViewState extends State<_CreateVisitView> {
             return _ErrorBody(
               message: 'Failed to load wells. Check your connection.',
               onRetry: () => setState(
-                  () => _wellsFuture = widget.ctrl.loadSchedulableWells()),
+                () => _wellsFuture = widget.ctrl.loadSchedulableWells(),
+              ),
             );
           }
           final wells = snap.data!;
-          final leaseWells = _leaseId == null ? const <WellOption>[] : _leaseWells(wells);
+          final leaseWells = _leaseId == null
+              ? const <WellOption>[]
+              : _leaseWells(wells);
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -2105,15 +2315,19 @@ class _CreateVisitViewState extends State<_CreateVisitView> {
                 isExpanded: true,
                 decoration: _dec('Select lease'),
                 items: _leases(wells)
-                    .map((w) => DropdownMenuItem(
-                        value: w.leaseId, child: Text(w.leaseName)))
+                    .map(
+                      (w) => DropdownMenuItem(
+                        value: w.leaseId,
+                        child: Text(w.leaseName),
+                      ),
+                    )
                     .toList(),
                 onChanged: _clientName == null
                     ? null
                     : (v) => setState(() {
-                          _leaseId = v;
-                          _selectedWellIds.clear();
-                        }),
+                        _leaseId = v;
+                        _selectedWellIds.clear();
+                      }),
               ),
               const SizedBox(height: 16),
               if (_leaseId != null) ...[
@@ -2139,20 +2353,22 @@ class _CreateVisitViewState extends State<_CreateVisitView> {
                     ),
                   ],
                 ),
-                ...leaseWells.map((w) => CheckboxListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      activeColor: AppColors.primary,
-                      value: _selectedWellIds.contains(w.id),
-                      title: Text(w.wellName),
-                      onChanged: (c) => setState(() {
-                        if (c == true) {
-                          _selectedWellIds.add(w.id);
-                        } else {
-                          _selectedWellIds.remove(w.id);
-                        }
-                      }),
-                    )),
+                ...leaseWells.map(
+                  (w) => CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    activeColor: AppColors.primary,
+                    value: _selectedWellIds.contains(w.id),
+                    title: Text(w.wellName),
+                    onChanged: (c) => setState(() {
+                      if (c == true) {
+                        _selectedWellIds.add(w.id);
+                      } else {
+                        _selectedWellIds.remove(w.id);
+                      }
+                    }),
+                  ),
+                ),
                 const SizedBox(height: 16),
               ],
               _label('Notes (optional)'),
@@ -2175,7 +2391,10 @@ class _CreateVisitViewState extends State<_CreateVisitView> {
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white))
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
                       : const Text('Create Schedule'),
                 ),
               ),
@@ -2187,28 +2406,30 @@ class _CreateVisitViewState extends State<_CreateVisitView> {
   }
 
   Widget _label(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Text(text,
-            style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textSecondary)),
-      );
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Text(
+      text,
+      style: const TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textSecondary,
+      ),
+    ),
+  );
 
   InputDecoration _dec(String? hint) => InputDecoration(
-        hintText: hint,
-        isDense: true,
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-      );
+    hintText: hint,
+    isDense: true,
+    filled: true,
+    fillColor: Colors.white,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+      borderSide: const BorderSide(color: AppColors.border),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+      borderSide: const BorderSide(color: AppColors.border),
+    ),
+  );
 }
