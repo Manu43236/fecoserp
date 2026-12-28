@@ -141,58 +141,71 @@ class HomeController extends GetxController {
 
   Future<void> _loadServiceTechData() async {
     await _loadOverdueVisits();
+
+    // Each stream is fetched, cached and read on its OWN key — mirroring the
+    // driver-routes path. The old code fetched all three in one batch and
+    // cached/read them all-or-nothing, gating the visit list behind the
+    // dashboard cache. So a single failing endpoint (or a dashboard cache miss)
+    // discarded the schedule entirely, and Home visits read zero offline while
+    // routes — always independent — survived. Independent caching fixes that.
+    final dashData = await _fetchOrCache('st-dashboard', '/service-tech/dashboard');
+    dashboard.value = dashData != null
+        ? DashboardData.fromJson(dashData as Map<String, dynamic>)
+        : null;
+
+    final upcomingData = await _fetchOrCache('st-upcoming', '/my-upcoming-visits');
+    upcoming.value = upcomingData != null
+        ? (upcomingData as List)
+            .map((v) => MyVisit.fromJson(v as Map<String, dynamic>))
+            .toList()
+        : [];
+
+    // Today's schedule — the list the Home "Visits" count renders from.
+    // Fetched/cached on its own so it survives kill + airplane + reopen even
+    // when the dashboard/upcoming calls fail. Queued offline state is merged
+    // before caching, so the cached copy is read back as-is.
     if (connectivity.isOnline.value) {
       try {
-        final results = await Future.wait([
-          _dio.get<Map<String, dynamic>>('/service-tech/dashboard'),
-          _dio.get<Map<String, dynamic>>('/my-upcoming-visits'),
-          _dio.get<Map<String, dynamic>>(
-            '/my-visits',
-            queryParameters: {'date': _todayStr},
-          ),
-        ]);
-        final dashData    = results[0].data!['data'] as Map<String, dynamic>;
-        final upcomingData = results[1].data!['data'] as List;
-        final serverToday =
-            (results[2].data!['data'] as List).cast<Map<String, dynamic>>();
+        final serverToday = ((await _dio.get<Map<String, dynamic>>(
+          '/my-visits',
+          queryParameters: {'date': _todayStr},
+        )).data!['data'] as List).cast<Map<String, dynamic>>();
         final todayData = await _dbService.mergeQueuedState(serverToday);
-        await _dbService.cacheResponse('st-dashboard', jsonEncode(dashData));
-        await _dbService.cacheResponse('st-upcoming', jsonEncode(upcomingData));
         await _dbService.cacheResponse('st-today-visits', jsonEncode(todayData));
-        dashboard.value = DashboardData.fromJson(dashData);
-        upcoming.value = upcomingData
-            .map((v) => MyVisit.fromJson(v as Map<String, dynamic>))
-            .toList();
         todayVisits.value = todayData.map(MyVisit.fromJson).toList();
-        todayVisitsVersion.value++;
       } on DioException {
-        await _loadServiceTechFromCache();
+        todayVisits.value = await _cachedTodayVisits();
       }
     } else {
-      await _loadServiceTechFromCache();
+      todayVisits.value = await _cachedTodayVisits();
     }
+
+    todayVisitsVersion.value++;
   }
 
-  Future<void> _loadServiceTechFromCache() async {
-    final cachedDash    = await _dbService.getCachedResponse('st-dashboard');
-    final cachedUpcoming = await _dbService.getCachedResponse('st-upcoming');
-    final cachedToday   = await _dbService.getCachedResponse('st-today-visits');
-    if (cachedDash != null) {
-      dashboard.value = DashboardData.fromJson(
-          jsonDecode(cachedDash) as Map<String, dynamic>);
-      upcoming.value = cachedUpcoming != null
-          ? (jsonDecode(cachedUpcoming) as List)
-              .map((v) => MyVisit.fromJson(v as Map<String, dynamic>))
-              .toList()
-          : [];
-      todayVisits.value = cachedToday != null
-          ? (jsonDecode(cachedToday) as List)
-              .map((v) => MyVisit.fromJson(v as Map<String, dynamic>))
-              .toList()
-          : [];
-    } else {
-      hasError.value = true;
+  /// Fetch [path] online and cache its `data` under [key]; on a network failure
+  /// (or when offline) fall back to the cached copy. Returns the decoded `data`
+  /// (Map or List) or null when neither network nor cache has it.
+  Future<Object?> _fetchOrCache(String key, String path) async {
+    if (connectivity.isOnline.value) {
+      try {
+        final data = (await _dio.get<Map<String, dynamic>>(path)).data!['data'];
+        await _dbService.cacheResponse(key, jsonEncode(data));
+        return data;
+      } on DioException {
+        // fall through to the cached copy below
+      }
     }
+    final cached = await _dbService.getCachedResponse(key);
+    return cached != null ? jsonDecode(cached) : null;
+  }
+
+  Future<List<MyVisit>> _cachedTodayVisits() async {
+    final cached = await _dbService.getCachedResponse('st-today-visits');
+    if (cached == null) return [];
+    return (jsonDecode(cached) as List)
+        .map((v) => MyVisit.fromJson(v as Map<String, dynamic>))
+        .toList();
   }
 
   Future<void> _loadDriverData() async {
