@@ -28,6 +28,11 @@ class HomeController extends GetxController {
   // Truck driver state
   final todayRoutes = <RouteModel>[].obs;
 
+  // Overdue (P0-1) — prior-day open work, surfaced on the dual-role Home so it
+  // is never hidden behind a "Nothing scheduled today" message.
+  final overdueVisits = <MyVisit>[].obs;   // past open service visits
+  final overdueRoutes = <RouteModel>[].obs; // past PLANNED/DISPATCHED routes
+
   // Account rep state
   final arPendingCount = 0.obs;
   final arClientCount = 0.obs;
@@ -109,12 +114,33 @@ class HomeController extends GetxController {
     }
   }
 
-  String get _todayStr {
-    final now = DateTime.now();
-    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  String get _todayStr => _fmt(DateTime.now());
+
+  String _fmt(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  // Prior-day service visits still open. Online-only, non-fatal — on failure the
+  // overdue alert simply doesn't render. (P0-1)
+  Future<void> _loadOverdueVisits() async {
+    if (!connectivity.isOnline.value) return;
+    try {
+      final yesterday = DateTime.now().subtract(const Duration(days: 1));
+      final res = await _dio.get<Map<String, dynamic>>(
+        '/my-visits/history',
+        queryParameters: {'from': '2000-01-01', 'to': _fmt(yesterday), 'size': 100},
+      );
+      final d = res.data!['data'] as Map<String, dynamic>;
+      overdueVisits.value = (d['content'] as List)
+          .map((v) => MyVisit.fromJson(v as Map<String, dynamic>))
+          .where((v) => v.status == 'SCHEDULED' || v.status == 'IN_PROGRESS')
+          .toList();
+    } on DioException {
+      // non-fatal — overdue alert just won't render
+    }
   }
 
   Future<void> _loadServiceTechData() async {
+    await _loadOverdueVisits();
     if (connectivity.isOnline.value) {
       try {
         final results = await Future.wait([
@@ -170,37 +196,53 @@ class HomeController extends GetxController {
   }
 
   Future<void> _loadDriverData() async {
-    final today = DateTime.now();
-    final dateStr =
-        '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
     final driverId = auth.user.value?.id;
     const cacheKey = 'driver-home-routes';
 
     if (connectivity.isOnline.value) {
+      // Fetch the full set (not just today) so overdue routes can be surfaced
+      // on Home; today's routes are split out in-memory. (P0-1)
       final res = await _dio.get<Map<String, dynamic>>(
         '/routes',
         queryParameters: {
-          'routeDate': dateStr,
           'size': 50,
           if (driverId != null) 'driverId': driverId,
         },
       );
       final content = res.data!['data']['content'] as List;
       await _dbService.cacheResponse(cacheKey, jsonEncode(content));
-      todayRoutes.value = content
-          .map((e) => RouteModel.fromJson(e as Map<String, dynamic>))
-          .toList();
+      _applyDriverRoutes(content);
       _prefetchRouteDetails(todayRoutes.toList());
     } else {
       final cached = await _dbService.getCachedResponse(cacheKey);
-      if (cached != null) {
-        final content = jsonDecode(cached) as List;
-        todayRoutes.value = content
-            .map((e) => RouteModel.fromJson(e as Map<String, dynamic>))
-            .toList();
-      }
-      // No cache yet = empty list, no error — driver can see they have no routes
+      if (cached != null) _applyDriverRoutes(jsonDecode(cached) as List);
+      // No cache yet = empty lists, no error — driver can see they have no routes
     }
+  }
+
+  void _applyDriverRoutes(List content) {
+    final all = content
+        .map((e) => RouteModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+    final now = DateTime.now();
+    final startOfToday = DateTime(now.year, now.month, now.day);
+    bool isToday(String d) {
+      final dt = DateTime.tryParse(d);
+      return dt != null &&
+          dt.year == now.year &&
+          dt.month == now.month &&
+          dt.day == now.day;
+    }
+    bool isPast(String d) {
+      final dt = DateTime.tryParse(d);
+      return dt != null && dt.isBefore(startOfToday);
+    }
+    todayRoutes.value = all.where((r) => isToday(r.routeDate)).toList();
+    overdueRoutes.value = all
+        .where((r) =>
+            (r.status == 'PLANNED' || r.status == 'DISPATCHED') &&
+            isPast(r.routeDate))
+        .toList();
   }
 
   // Prefetch each route detail in background so they're available offline.

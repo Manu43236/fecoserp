@@ -344,9 +344,13 @@ class _RouteHeader extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
-                Text(route.routeDate,
-                    style: const TextStyle(
-                        fontSize: 13, color: AppColors.textSecondary)),
+                Flexible(
+                  child: Text(route.routeDateLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 13, color: AppColors.textSecondary)),
+                ),
               ],
             ),
             const SizedBox(height: 12),

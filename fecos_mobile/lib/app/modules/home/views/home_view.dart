@@ -52,6 +52,9 @@ class HomeView extends GetView<HomeController> {
                   return _DualRoleHome(
                     visits: controller.todayVisits,
                     routes: controller.todayRoutes,
+                    // reading .length registers the RxLists so the alert updates
+                    overdueVisitCount: controller.overdueVisits.length,
+                    overdueRouteCount: controller.overdueRoutes.length,
                   );
                 }
                 if (controller.isTruckDriver) {
@@ -104,10 +107,17 @@ class _StreamStatus {
 }
 
 class _DualRoleHome extends StatelessWidget {
-  const _DualRoleHome({required this.visits, required this.routes});
+  const _DualRoleHome({
+    required this.visits,
+    required this.routes,
+    required this.overdueVisitCount,
+    required this.overdueRouteCount,
+  });
 
   final List<MyVisit> visits;
   final List<RouteModel> routes;
+  final int overdueVisitCount;
+  final int overdueRouteCount;
 
   @override
   Widget build(BuildContext context) {
@@ -141,51 +151,204 @@ class _DualRoleHome extends StatelessWidget {
       }
     }
 
+    final hasOverdue = overdueVisitCount > 0 || overdueRouteCount > 0;
+    final nothingToday = visits.isEmpty && routes.isEmpty;
+
     return SliverList(
       delegate: SliverChildListDelegate([
-        _DayHero(
-          wellsDone: wellsDone,
-          wellsTotal: wellsTotal,
-          stopsDone: stopsDone,
-          stopsTotal: stopsTotal,
-          anyInProgress:
-              visitInProgress || routeInProgress || wellsDone + stopsDone > 0,
-        ),
-        const SizedBox(height: 24),
-        _WorkCard(
-          icon: Icons.science_rounded,
-          title: 'SERVICE VISITS',
-          headline: '${visits.length} visit${visits.length == 1 ? '' : 's'}',
-          progress: wellsTotal > 0 ? wellsDone / wellsTotal : 0,
-          status: _StreamStatus.of(wellsTotal, wellsDone, visitInProgress),
-          detail: wellsTotal == 0
-              ? 'Nothing scheduled today'
-              : '$wellsDone of $wellsTotal well${wellsTotal == 1 ? '' : 's'} serviced',
-          nextLabel: nextWell,
-          onTap: () => _goToTab(AppTab.visits),
-        ),
-        const SizedBox(height: 14),
-        _WorkCard(
-          icon: Icons.local_shipping_rounded,
-          title: 'ROUTES',
-          headline: '${routes.length} route${routes.length == 1 ? '' : 's'}',
-          progress: stopsTotal > 0 ? stopsDone / stopsTotal : 0,
-          status: _StreamStatus.of(stopsTotal, stopsDone, routeInProgress),
-          detail: stopsTotal == 0
-              ? 'Nothing assigned today'
-              : '$stopsDone of $stopsTotal stop${stopsTotal == 1 ? '' : 's'} delivered',
-          nextLabel: nextRoute?.truckNumber,
-          onTap: () => _goToTab(AppTab.routes),
-        ),
+        // P0-1 — overdue alert sits above everything so prior-day work is never
+        // hidden by a "Nothing scheduled today" message.
+        if (hasOverdue) ...[
+          _OverdueAlertCard(
+            visitCount: overdueVisitCount,
+            routeCount: overdueRouteCount,
+          ),
+          const SizedBox(height: 16),
+        ],
+        // P0-2 — when nothing is scheduled today, collapse the big hero + two
+        // empty "0" cards into a single compact strip.
+        if (nothingToday)
+          const _CompactTodayStrip()
+        else ...[
+          _DayHero(
+            wellsDone: wellsDone,
+            wellsTotal: wellsTotal,
+            stopsDone: stopsDone,
+            stopsTotal: stopsTotal,
+            anyInProgress: visitInProgress ||
+                routeInProgress ||
+                wellsDone + stopsDone > 0,
+          ),
+          const SizedBox(height: 24),
+          _WorkCard(
+            icon: Icons.science_rounded,
+            title: 'SERVICE VISITS',
+            headline: '${visits.length} visit${visits.length == 1 ? '' : 's'}',
+            progress: wellsTotal > 0 ? wellsDone / wellsTotal : 0,
+            status: _StreamStatus.of(wellsTotal, wellsDone, visitInProgress),
+            detail: wellsTotal == 0
+                ? 'Nothing scheduled today'
+                : '$wellsDone of $wellsTotal well${wellsTotal == 1 ? '' : 's'} serviced',
+            nextLabel: nextWell,
+            onTap: () => _goToAppTab(AppTab.visits),
+          ),
+          const SizedBox(height: 14),
+          _WorkCard(
+            icon: Icons.local_shipping_rounded,
+            title: 'ROUTES',
+            headline: '${routes.length} route${routes.length == 1 ? '' : 's'}',
+            progress: stopsTotal > 0 ? stopsDone / stopsTotal : 0,
+            status: _StreamStatus.of(stopsTotal, stopsDone, routeInProgress),
+            detail: stopsTotal == 0
+                ? 'Nothing assigned today'
+                : '$stopsDone of $stopsTotal stop${stopsTotal == 1 ? '' : 's'} delivered',
+            nextLabel: nextRoute?.truckNumber,
+            onTap: () => _goToAppTab(AppTab.routes),
+          ),
+        ],
       ]),
     );
   }
+}
 
-  void _goToTab(AppTab tab) {
-    final main = Get.find<MainController>();
-    final idx = main.indexOf(tab);
-    if (idx >= 0) main.changeTab(idx);
+void _goToAppTab(AppTab tab) {
+  final main = Get.find<MainController>();
+  final idx = main.indexOf(tab);
+  if (idx >= 0) main.changeTab(idx);
+}
+
+// ── Overdue alert (P0-1) ──────────────────────────────────────────────────────
+// Separate bounded, labelled rows per stream (P2-5) — not one giant tap node.
+class _OverdueAlertCard extends StatelessWidget {
+  const _OverdueAlertCard({required this.visitCount, required this.routeCount});
+  final int visitCount;
+  final int routeCount;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.danger.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.danger.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(14, 12, 14, 8),
+            child: Row(
+              children: [
+                Icon(Icons.warning_amber_rounded,
+                    size: 18, color: AppColors.danger),
+                SizedBox(width: 8),
+                Text('Overdue — needs attention',
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.danger)),
+              ],
+            ),
+          ),
+          if (visitCount > 0)
+            _OverdueRow(
+              label:
+                  '$visitCount overdue visit${visitCount == 1 ? '' : 's'}',
+              onTap: () => _goToAppTab(AppTab.visits),
+            ),
+          if (routeCount > 0)
+            _OverdueRow(
+              label:
+                  '$routeCount overdue route${routeCount == 1 ? '' : 's'}',
+              onTap: () => _goToAppTab(AppTab.routes),
+            ),
+          const SizedBox(height: 6),
+        ],
+      ),
+    );
   }
+}
+
+class _OverdueRow extends StatelessWidget {
+  const _OverdueRow({required this.label, required this.onTap});
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'View $label',
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(label,
+                      style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary)),
+                ),
+                const Text('View',
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.danger)),
+                const Icon(Icons.chevron_right_rounded,
+                    size: 18, color: AppColors.danger),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+// ── Compact zero-state strip (P0-2) ───────────────────────────────────────────
+class _CompactTodayStrip extends StatelessWidget {
+  const _CompactTodayStrip();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceCard,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: AppColors.success.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.event_available_rounded,
+                  size: 20, color: AppColors.success),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Nothing scheduled today',
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary)),
+                  SizedBox(height: 2),
+                  Text('No visits or routes assigned for today',
+                      style: TextStyle(
+                          fontSize: 12, color: AppColors.textSecondary)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
 }
 
 class _DayHero extends StatelessWidget {

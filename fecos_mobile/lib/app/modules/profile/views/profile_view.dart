@@ -166,11 +166,34 @@ class ProfileView extends GetView<ProfileController> {
               ),
             ),
 
+            // P2-2 — Delete Account is destructive, so it lives in its own
+            // clearly-labelled danger section well below Sign Out.
+            const SizedBox(height: 36),
+            Row(
+              children: [
+                const Text(
+                  'DANGER ZONE',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.5,
+                    color: AppColors.danger,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Container(
+                      height: 1, color: AppColors.danger.withValues(alpha: 0.2)),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
-
-            // Delete Account
-            SizedBox(
+            Container(
               width: double.infinity,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
+              ),
               child: TextButton(
                 onPressed: () {
                   final tenantName =

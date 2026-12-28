@@ -335,7 +335,7 @@ class _AvailableCard extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                '${route.routeDate} · ${route.stopCount} stop${route.stopCount == 1 ? '' : 's'}',
+                '${route.routeDateLabel} · ${route.stopCount} stop${route.stopCount == 1 ? '' : 's'}',
                 style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
               if (route.stops.isNotEmpty) ...[
@@ -409,7 +409,7 @@ class _PreviewSheet extends StatelessWidget {
               shrinkWrap: true,
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
               children: [
-                Text('${route.routeDate} · ${route.stopCount} stops',
+                Text('${route.routeDateLabel} · ${route.stopCount} stops',
                     style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                 const SizedBox(height: 10),
                 ...route.stops.map((s) => Padding(

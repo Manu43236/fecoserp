@@ -12,6 +12,7 @@ import 'package:fecos_mobile/app/modules/main/controllers/main_controller.dart';
 import 'package:fecos_mobile/app/theme/app_theme.dart';
 import 'package:fecos_mobile/app/routes/app_pages.dart';
 import 'package:fecos_mobile/app/widgets/fecos_shimmer.dart';
+import 'package:fecos_mobile/app/widgets/filter_status_grid.dart';
 import 'available_routes_view.dart';
 
 class MyRoutesView extends StatefulWidget {
@@ -35,6 +36,9 @@ class _MyRoutesViewState extends State<MyRoutesView> {
   String? _filterStatus;
   DateTime? _filterFrom;
   DateTime? _filterTo;
+  // P1-4 — Done section starts collapsed so completed routes stay reachable
+  // without burying in-progress / overdue work.
+  bool _doneExpanded = false;
   bool get _filterActive =>
       _filterStatus != null || _filterFrom != null || _filterTo != null;
 
@@ -158,54 +162,87 @@ class _MyRoutesViewState extends State<MyRoutesView> {
     });
   }
 
+  // P1-1 — visible label + semantics on the top-right filter control (not a
+  // bare unlabelled icon).
+  Widget _filterAction() => Semantics(
+        button: true,
+        label: 'Filter routes',
+        child: TextButton.icon(
+          onPressed: _openFilterSheet,
+          icon: Icon(
+              _filterActive ? Icons.filter_alt : Icons.filter_alt_outlined,
+              size: 18),
+          label: const Text('Filter'),
+          style: TextButton.styleFrom(foregroundColor: Colors.white),
+        ),
+      );
+
+  Widget _refreshAction() => IconButton(
+        icon: const Icon(Icons.refresh_rounded),
+        tooltip: 'Refresh',
+        onPressed: _load,
+      );
+
   @override
-  Widget build(BuildContext context) => DefaultTabController(
-        length: 2,
-        child: Scaffold(
-          backgroundColor: AppColors.surface,
-          appBar: AppBar(
-            backgroundColor: AppColors.dark,
-            foregroundColor: Colors.white,
-            title: const Text('Routes',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-            actions: [
-              IconButton(
-                icon: Icon(_filterActive
-                    ? Icons.filter_alt
-                    : Icons.filter_alt_outlined),
-                tooltip: 'Filter',
-                onPressed: _openFilterSheet,
-              ),
-              IconButton(
-                icon: const Icon(Icons.refresh_rounded),
-                onPressed: _load,
-              ),
-            ],
-            bottom: const TabBar(
-              indicatorColor: AppColors.primary,
-              labelColor: Colors.white,
-              unselectedLabelColor: Colors.white70,
-              tabs: [
-                Tab(text: 'My Routes'),
-                Tab(text: 'Available'),
-              ],
-            ),
-          ),
-          body: Column(
-            children: [
-              const _OfflineStrip(),
-              Expanded(
-                child: TabBarView(
-                  children: [
-                    _myRoutesBody(),
-                    AvailableRoutesView(onClaimed: _load),
-                  ],
-                ),
-              ),
+  Widget build(BuildContext context) {
+    // P1-3 — mirror the Visits screen: while a filter is active, hide the tabs,
+    // rename the title to "Filtered Routes", and show the flat filtered list.
+    // (Title, tabs, chip+Clear position now identical across Visits/Routes.)
+    if (_filterActive) {
+      return Scaffold(
+        backgroundColor: AppColors.surface,
+        appBar: AppBar(
+          backgroundColor: AppColors.dark,
+          foregroundColor: Colors.white,
+          title: const Text('Filtered Routes',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+          actions: [_filterAction(), _refreshAction()],
+        ),
+        body: Column(
+          children: [
+            const _OfflineStrip(),
+            Expanded(child: _filteredBody()),
+          ],
+        ),
+      );
+    }
+
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        backgroundColor: AppColors.surface,
+        appBar: AppBar(
+          backgroundColor: AppColors.dark,
+          foregroundColor: Colors.white,
+          title: const Text('Routes',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+          actions: [_filterAction(), _refreshAction()],
+          bottom: const TabBar(
+            indicatorColor: AppColors.primary,
+            labelColor: Colors.white,
+            unselectedLabelColor: Colors.white70,
+            tabs: [
+              Tab(text: 'My Routes'),
+              Tab(text: 'Available'),
             ],
           ),
         ),
-      );
+        body: Column(
+          children: [
+            const _OfflineStrip(),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  _myRoutesBody(),
+                  AvailableRoutesView(onClaimed: _load),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _myRoutesBody() {
     if (_loading) return const FecosListShimmer(itemCount: 5, itemHeight: 110);
@@ -224,9 +261,6 @@ class _MyRoutesViewState extends State<MyRoutesView> {
         ),
       );
     }
-
-    // P0-6 — filter active: hide the grouped sections, show a flat filtered list.
-    if (_filterActive) return _filteredBody();
 
     final groups = _grouped();
     final overdue = _overdueCount;
@@ -257,10 +291,28 @@ class _MyRoutesViewState extends State<MyRoutesView> {
                 // P0-6 — overdue routes banner
                 if (overdue > 0) _OverdueRoutesBanner(count: overdue),
                 for (final g in groups) ...[
-                  _SectionHeader(
-                      label: g.label, color: g.color, count: g.routes.length),
-                  ...g.routes.map((r) =>
-                      _RouteCard(route: r, overdue: g.isOverdue, onReturn: _load)),
+                  // P1-4 — the Done group can be large and buries active work;
+                  // make it a tap-to-expand section so it's reachable on demand.
+                  if (g.label == 'Done') ...[
+                    _CollapsibleSectionHeader(
+                      label: g.label,
+                      color: g.color,
+                      count: g.routes.length,
+                      expanded: _doneExpanded,
+                      onTap: () =>
+                          setState(() => _doneExpanded = !_doneExpanded),
+                    ),
+                    if (_doneExpanded)
+                      ...g.routes.map((r) => _RouteCard(
+                          route: r, overdue: false, onReturn: _load)),
+                  ] else ...[
+                    _SectionHeader(
+                        label: g.label,
+                        color: g.color,
+                        count: g.routes.length),
+                    ...g.routes.map((r) => _RouteCard(
+                        route: r, overdue: g.isOverdue, onReturn: _load)),
+                  ],
                   const SizedBox(height: 8),
                 ],
               ],
@@ -295,15 +347,19 @@ class _MyRoutesViewState extends State<MyRoutesView> {
                         fontWeight: FontWeight.w600,
                         color: AppColors.primary)),
               ),
-              TextButton.icon(
-                onPressed: _clearFilter,
-                icon: const Icon(Icons.close, size: 16),
-                label: const Text('Clear'),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.primary,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 32),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              Semantics(
+                button: true,
+                label: 'Clear filter',
+                child: TextButton.icon(
+                  onPressed: _clearFilter,
+                  icon: const Icon(Icons.close, size: 16),
+                  label: const Text('Clear'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
                 ),
               ),
             ],
@@ -476,6 +532,60 @@ class _SectionHeader extends StatelessWidget {
       );
 }
 
+// ── Collapsible section header (P1-4, used for Done) ──────────────────────────
+class _CollapsibleSectionHeader extends StatelessWidget {
+  const _CollapsibleSectionHeader({
+    required this.label,
+    required this.color,
+    required this.count,
+    required this.expanded,
+    required this.onTap,
+  });
+  final String label;
+  final Color color;
+  final int count;
+  final bool expanded;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: '$label, $count route${count == 1 ? '' : 's'}, '
+            '${expanded ? 'tap to collapse' : 'tap to show all'}',
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(2, 10, 2, 8),
+            child: Row(
+              children: [
+                Container(width: 3, height: 14, color: color),
+                const SizedBox(width: 8),
+                Text(label.toUpperCase(),
+                    style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.3,
+                        color: AppColors.textSecondary)),
+                const SizedBox(width: 6),
+                Text('$count',
+                    style: const TextStyle(
+                        fontSize: 12, color: AppColors.textHint)),
+                const Spacer(),
+                Text(expanded ? 'Hide' : 'Show all',
+                    style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary)),
+                Icon(expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                    size: 18, color: AppColors.primary),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
 // ── Route card ───────────────────────────────────────────────────────────────
 class _RouteCard extends StatelessWidget {
   const _RouteCard({required this.route, required this.overdue, this.onReturn});
@@ -571,11 +681,15 @@ class _RouteCard extends StatelessWidget {
               children: [
                 Icon(Icons.event_rounded, size: 14, color: _color),
                 const SizedBox(width: 5),
-                Text(_prettyDate(route.routeDate),
-                    style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary)),
+                Flexible(
+                  child: Text(route.routeDateLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textSecondary)),
+                ),
                 if (overdue) ...[
                   const SizedBox(width: 8),
                   Container(
@@ -609,10 +723,22 @@ class _RouteCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 10),
-            // Progress
-            Text('$done of $total stop${total == 1 ? '' : 's'} delivered',
-                style: const TextStyle(
-                    fontSize: 12, color: AppColors.textSecondary)),
+            // Progress — labelled with a percentage (P1-4), not a bare ratio.
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                      '$done of $total stop${total == 1 ? '' : 's'} delivered',
+                      style: const TextStyle(
+                          fontSize: 12, color: AppColors.textSecondary)),
+                ),
+                Text('${route.progressPct}%',
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: _color)),
+              ],
+            ),
             const SizedBox(height: 6),
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
@@ -647,19 +773,6 @@ class _RouteCard extends StatelessWidget {
     );
   }
 
-  String _prettyDate(String d) {
-    final dt = DateTime.tryParse(d);
-    if (dt == null) return d;
-    final today = DateTime.now();
-    if (dt.year == today.year && dt.month == today.month && dt.day == today.day) {
-      return 'Today';
-    }
-    const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-    ];
-    return '${months[dt.month - 1]} ${dt.day}';
-  }
 }
 
 // ── Overdue routes banner (P0-6) ──────────────────────────────────────────────
@@ -800,25 +913,10 @@ class _RouteFilterSheetState extends State<_RouteFilterSheet> {
                   fontWeight: FontWeight.w700,
                   color: AppColors.textSecondary)),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _statuses.entries.map((e) {
-              final selected = _status == e.key;
-              return ChoiceChip(
-                label: Text(e.value),
-                selected: selected,
-                onSelected: (_) => setState(() => _status = e.key),
-                selectedColor: AppColors.primary,
-                backgroundColor: AppColors.surface,
-                labelStyle: TextStyle(
-                  fontSize: 12,
-                  color: selected ? Colors.white : AppColors.textSecondary,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.normal,
-                ),
-                showCheckmark: false,
-              );
-            }).toList(),
+          FilterStatusGrid(
+            options: _statuses,
+            selected: _status,
+            onSelected: (k) => setState(() => _status = k),
           ),
           const SizedBox(height: 16),
           const Text('Date range',

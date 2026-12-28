@@ -6,6 +6,7 @@ import 'package:fecos_mobile/app/core/state/async_state.dart';
 import 'package:fecos_mobile/app/routes/app_pages.dart';
 import 'package:fecos_mobile/app/theme/app_theme.dart';
 import 'package:fecos_mobile/app/widgets/fecos_shimmer.dart';
+import 'package:fecos_mobile/app/widgets/filter_status_grid.dart';
 import 'package:fecos_mobile/app/data/services/sync_service.dart';
 import 'package:fecos_mobile/app/data/services/connectivity_service.dart';
 import 'package:fecos_mobile/app/widgets/fecos_snackbar.dart';
@@ -147,10 +148,18 @@ class _MyVisitsScaffoldState extends State<_MyVisitsScaffold>
                   ],
                 ),
           actions: [
-            IconButton(
-              icon: Icon(filtered ? Icons.filter_alt : Icons.filter_alt_outlined),
-              tooltip: 'Filter',
-              onPressed: () => _openFilterSheet(context),
+            // P1-1 — visible label + semantics on the top-right filter control.
+            Semantics(
+              button: true,
+              label: 'Filter visits',
+              child: TextButton.icon(
+                onPressed: () => _openFilterSheet(context),
+                icon: Icon(
+                    filtered ? Icons.filter_alt : Icons.filter_alt_outlined,
+                    size: 18),
+                label: const Text('Filter'),
+                style: TextButton.styleFrom(foregroundColor: Colors.white),
+              ),
             ),
             // Date picker only meaningful on the (unfiltered) Today tab
             if (!filtered)
@@ -272,7 +281,9 @@ class _TodayTab extends StatelessWidget {
           AsyncSuccess(:final data) => RefreshIndicator(
               onRefresh: ctrl.loadVisits,
               child: ListView.separated(
-                padding: const EdgeInsets.all(16),
+                // Bottom gap clears the "New Visit" FAB so the last card's
+                // Start Visit button is never covered. (P2-4)
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
                 itemCount: data.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
                 itemBuilder: (_, i) => _VisitCard(
@@ -295,38 +306,45 @@ class _OverdueBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
+    // P2-5 — the banner body is informational (not a button); only "View" is a
+    // bounded, labelled control, so screen readers don't see one giant node.
+    return Container(
       color: AppColors.warning.withValues(alpha: 0.12),
-      child: InkWell(
-        onTap: () => _showOverdueSheet(context),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          child: Row(
-            children: [
-              const Icon(Icons.history_toggle_off_rounded,
-                  size: 20, color: AppColors.warning),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  '${visits.length} overdue visit${visits.length == 1 ? '' : 's'} '
-                  'from earlier days still open',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.warning,
-                  ),
-                ),
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+      child: Row(
+        children: [
+          const Icon(Icons.history_toggle_off_rounded,
+              size: 20, color: AppColors.warning),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '${visits.length} overdue visit${visits.length == 1 ? '' : 's'} '
+              'from earlier days still open',
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.warning,
               ),
-              const Text('View',
-                  style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.warning)),
-              const Icon(Icons.chevron_right_rounded,
-                  size: 18, color: AppColors.warning),
-            ],
+            ),
           ),
-        ),
+          Semantics(
+            button: true,
+            label: 'View overdue visits',
+            child: TextButton.icon(
+              onPressed: () => _showOverdueSheet(context),
+              icon: const Text('View',
+                  style: TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w700)),
+              label: const Icon(Icons.chevron_right_rounded, size: 18),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.warning,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(0, 36),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -483,7 +501,7 @@ class _FilteredVisitsBody extends StatelessWidget {
                 AsyncSuccess(:final data) => RefreshIndicator(
                     onRefresh: () => ctrl.loadFiltered(reset: true),
                     child: ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
                       itemCount:
                           data.length + (ctrl.filterHasNext.value ? 1 : 0),
                       separatorBuilder: (_, _) => const SizedBox(height: 10),
@@ -596,25 +614,10 @@ class _VisitFilterSheetState extends State<_VisitFilterSheet> {
                   fontWeight: FontWeight.w700,
                   color: AppColors.textSecondary)),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _statuses.entries.map((e) {
-              final selected = _status == e.key;
-              return ChoiceChip(
-                label: Text(e.value),
-                selected: selected,
-                onSelected: (_) => setState(() => _status = e.key),
-                selectedColor: AppColors.primary,
-                backgroundColor: AppColors.surface,
-                labelStyle: TextStyle(
-                  fontSize: 12,
-                  color: selected ? Colors.white : AppColors.textSecondary,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.normal,
-                ),
-                showCheckmark: false,
-              );
-            }).toList(),
+          FilterStatusGrid(
+            options: _statuses,
+            selected: _status,
+            onSelected: (k) => setState(() => _status = k),
           ),
           const SizedBox(height: 16),
           const Text('Date range',
@@ -734,7 +737,7 @@ class _UpcomingTabState extends State<_UpcomingTab>
           AsyncSuccess(:final data) => RefreshIndicator(
               onRefresh: () => ctrl.loadUpcoming(reset: true),
               child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
                 itemCount: data.length + (ctrl.upcomingHasNext.value ? 1 : 0),
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
                 itemBuilder: (_, i) {
@@ -1153,7 +1156,9 @@ class _VisitCard extends StatelessWidget {
                         color: AppColors.textSecondary)),
                 const SizedBox(height: 4),
               ],
-              // Row 1: name + badges + status chip
+              // Row 1: name + ONE primary status chip (P1-2). When overdue, the
+              // chip carries both facts ("Overdue — was Scheduled") instead of
+              // stacking a Missed badge next to a Scheduled chip.
               Row(
                 children: [
                   Expanded(
@@ -1167,46 +1172,9 @@ class _VisitCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   if (isMissed)
-                    Container(
-                      margin: const EdgeInsets.only(right: 6),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 7, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: AppColors.warning.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                            color:
-                                AppColors.warning.withValues(alpha: 0.5)),
-                      ),
-                      child: const Text(
-                        'Missed',
-                        style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.warning),
-                      ),
-                    ),
-                  if (isQueued)
-                    Container(
-                      margin: const EdgeInsets.only(right: 6),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 7, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: AppColors.warning.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                            color:
-                                AppColors.warning.withValues(alpha: 0.4)),
-                      ),
-                      child: const Text(
-                        'Queued',
-                        style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.warning),
-                      ),
-                    ),
-                  _StatusChip(status: visit.status),
+                    _OverduePrimaryChip(status: visit.status)
+                  else
+                    _StatusChip(status: visit.status),
                 ],
               ),
               const SizedBox(height: 6),
@@ -1242,6 +1210,26 @@ class _VisitCard extends StatelessWidget {
                     ),
                   ],
                 ),
+              // Sync context lives on its own line, not in the title block (P1-2).
+              if (isQueued) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Icon(Icons.cloud_off_rounded,
+                        size: 13, color: AppColors.warning),
+                    const SizedBox(width: 5),
+                    const Expanded(
+                      child: Text(
+                        'Saved offline · will sync when connected',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.warning),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               if (hasSoar) ...[
                 const SizedBox(height: 6),
                 _SoarBadge(),
@@ -1894,6 +1882,29 @@ class _StatusChip extends StatelessWidget {
       child: Text(label,
           style: TextStyle(
               color: color, fontSize: 11, fontWeight: FontWeight.w600)),
+    );
+  }
+}
+
+// P1-2 — single chip that states both the overdue fact and the prior status.
+class _OverduePrimaryChip extends StatelessWidget {
+  const _OverduePrimaryChip({required this.status});
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.5)),
+      ),
+      child: Text('Overdue — was ${_statusName(status)}',
+          style: const TextStyle(
+              color: AppColors.warning,
+              fontSize: 11,
+              fontWeight: FontWeight.w700)),
     );
   }
 }

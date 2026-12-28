@@ -176,6 +176,31 @@ class RouteModel {
       : completedStopCount;
   int get pendingStops   => stops.where((s) => s.isPending).length;
 
+  /// Human-friendly full date — "Today"/"Tomorrow"/"Yesterday" or
+  /// "Mon, Dec 28, 2026". Raw ISO ("2026-12-28") truncates to "202…" in tight
+  /// rows, so cards should render this instead. (P1-4)
+  String get routeDateLabel {
+    final d = DateTime.tryParse(routeDate);
+    if (d == null) return routeDate;
+    final now = DateTime.now();
+    final diff = DateTime(d.year, d.month, d.day)
+        .difference(DateTime(now.year, now.month, now.day))
+        .inDays;
+    if (diff == 0) return 'Today';
+    if (diff == 1) return 'Tomorrow';
+    if (diff == -1) return 'Yesterday';
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${days[d.weekday - 1]}, ${months[d.month - 1]} ${d.day}, ${d.year}';
+  }
+
+  /// Delivery progress as a whole-number percentage (0–100). (P1-4)
+  int get progressPct =>
+      stopCount > 0 ? ((completedStops / stopCount) * 100).round() : 0;
+
   factory RouteModel.fromJson(Map<String, dynamic> json) => RouteModel(
         id: json['id'] as String,
         driverName: json['driverName'] as String?,
