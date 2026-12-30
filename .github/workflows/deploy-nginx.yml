@@ -1,0 +1,49 @@
+name: Deploy Nginx
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "nginx.conf"
+
+# Serialize with deploy-api: both run `git reset --hard origin/main` in the same
+# EC2 checkout, so they must not pull simultaneously.
+concurrency:
+  group: ec2-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -p 1992 -H ${{ secrets.EC2_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Deploy Nginx on EC2
+        run: |
+          ssh -p 1992 ubuntu@${{ secrets.EC2_HOST }} '
+            set -e
+            cd /app/fecos
+            rm -f .git/index.lock .git/FETCH_HEAD.lock
+            git remote prune origin
+            git fetch --all
+            git reset --hard origin/main
+            COMPOSE="docker compose -f docker-compose.prod.yml --env-file .env"
+            # nginx.conf is bind-mounted read-only, so the new file is already
+            # visible inside the running container.
+            if [ -n "$($COMPOSE ps --status running -q nginx)" ]; then
+              # Validate first; a bad config fails the workflow here while the
+              # running nginx keeps its old in-memory config.
+              $COMPOSE exec -T nginx nginx -t
+              $COMPOSE exec -T nginx nginx -s reload
+            else
+              # Not running: start only nginx, never its web/api/db deps.
+              $COMPOSE up -d --no-deps nginx
+            fi
+            docker image prune -f
+          '

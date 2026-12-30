@@ -8,6 +8,12 @@ on:
       - "fecos-api/**"
       - "docker-compose.prod.yml"
 
+# Serialize with deploy-nginx: both run `git reset --hard origin/main` in the same
+# EC2 checkout, so they must not pull simultaneously.
+concurrency:
+  group: ec2-deploy
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
