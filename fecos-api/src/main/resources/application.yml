@@ -38,6 +38,9 @@ fecos:
   aws:
     region: ${AWS_REGION:us-east-1}
     s3-bucket: ${AWS_S3_BUCKET:fecos-erp}
+    # Leave both blank/unset to use the default credentials provider chain (EC2 instance role).
+    access-key: ${AWS_ACCESS_KEY_ID:}
+    secret-key: ${AWS_SECRET_ACCESS_KEY:}
   firebase:
     credentials-path: ${FIREBASE_CREDENTIALS_PATH:}
 

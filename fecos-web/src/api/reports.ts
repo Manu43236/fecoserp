@@ -1,4 +1,5 @@
 import api from '@/lib/axios'
+import { API_BASE_URL } from '@/lib/apiBase'
 import type { ApiResponse, PageResponse } from '@/types'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -39,7 +40,7 @@ export interface GenerateReportPayload {
 
 async function downloadFile(url: string, filename: string, params?: Record<string, string>) {
   const token = localStorage.getItem('fecos_token')
-  const fullUrl = new URL((import.meta.env.VITE_API_URL || '') + url, window.location.origin)
+  const fullUrl = new URL(API_BASE_URL + url, window.location.origin)
   if (params) {
     Object.entries(params).forEach(([k, v]) => {
       if (v) fullUrl.searchParams.set(k, v)
