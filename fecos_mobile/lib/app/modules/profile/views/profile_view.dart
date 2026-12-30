@@ -21,10 +21,10 @@ class ProfileView extends GetView<ProfileController> {
       backgroundColor: AppColors.surface,
       appBar: AppBar(
         title: const Text('Profile'),
-        backgroundColor: AppColors.primary,
+        backgroundColor: AppColors.dark,
         leading: Get.isRegistered<ArShellController>()
             ? IconButton(
-                icon: const Icon(Icons.menu, color: Colors.white),
+                icon: Icon(Icons.menu, color: AppColors.onDark),
                 onPressed: () => Get.find<ArShellController>().openDrawer(),
               )
             : null,

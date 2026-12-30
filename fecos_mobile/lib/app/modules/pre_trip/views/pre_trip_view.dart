@@ -12,7 +12,7 @@ class PreTripView extends GetView<PreTripController> {
         backgroundColor: AppColors.surface,
         appBar: AppBar(
           title: const Text('Pre-Trip Inspection'),
-          backgroundColor: AppColors.primary,
+          backgroundColor: AppColors.dark,
         ),
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(16),

@@ -157,20 +157,20 @@ class _ArDrawer extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const BrandMark(color: Colors.white, height: 26),
+                  BrandMark(color: AppColors.onDark, height: 26),
                   const SizedBox(height: 16),
                   Container(
                     width: 50,
                     height: 50,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
+                      color: AppColors.onDark.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Center(
                       child: Text(
                         initials,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: AppColors.onDark,
                           fontSize: 22,
                           fontWeight: FontWeight.w700,
                         ),
@@ -180,8 +180,8 @@ class _ArDrawer extends StatelessWidget {
                   const SizedBox(height: 12),
                   Text(
                     fullName,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: AppColors.onDark,
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
                     ),
@@ -190,7 +190,7 @@ class _ArDrawer extends StatelessWidget {
                   Text(
                     'Account Representative',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.55),
+                      color: AppColors.onDark.withValues(alpha: 0.55),
                       fontSize: 12,
                     ),
                   ),

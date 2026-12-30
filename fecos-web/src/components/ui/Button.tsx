@@ -31,7 +31,7 @@ export function Button({
   ...props
 }: ButtonProps) {
   const bgStyle = variant === 'primary'
-    ? { backgroundColor: 'var(--color-primary)', ...style }
+    ? { backgroundColor: 'var(--color-primary)', color: 'var(--color-on-primary, #fff)', ...style }
     : variant === 'danger'
     ? { backgroundColor: 'var(--color-critical)', ...style }
     : variant === 'secondary'

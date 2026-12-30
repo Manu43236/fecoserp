@@ -20,12 +20,13 @@ export interface LoginResponse {
   accentColor: string | null
 }
 
+// Background is no longer brandable — the page background is a fixed neutral.
+// Only the three on-brand colours are editable.
 export interface UpdateBrandingRequest {
   companyName: string
   primaryColor: string
   darkColor: string
   accentColor: string
-  backgroundColor: string
 }
 
 export const authApi = {

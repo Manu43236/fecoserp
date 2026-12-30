@@ -11,7 +11,7 @@ class CompletedStopView extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.surface,
       appBar: AppBar(
-        backgroundColor: AppColors.primary,
+        backgroundColor: AppColors.dark,
         foregroundColor: Colors.white,
         title: Text(
           'Stop ${stop.sequenceOrder} — ${stop.wellName ?? 'Well'}',

@@ -18,10 +18,10 @@ class ArPlansView extends GetView<ArPlansController> {
           headerSliverBuilder: (context, _) => [
             SliverAppBar(
               pinned: true,
-              backgroundColor: AppColors.primary,
+              backgroundColor: AppColors.dark,
               foregroundColor: Colors.white,
               leading: IconButton(
-                icon: const Icon(Icons.menu, color: Colors.white),
+                icon: Icon(Icons.menu, color: AppColors.onDark),
                 onPressed: () => Get.find<ArShellController>().openDrawer(),
               ),
               title: const Text(

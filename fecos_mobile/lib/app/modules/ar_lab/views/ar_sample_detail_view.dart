@@ -85,7 +85,7 @@ class _ArSampleDetailViewState extends State<ArSampleDetailView> {
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: AppColors.surface,
         appBar: AppBar(
-          backgroundColor: AppColors.primary,
+          backgroundColor: AppColors.dark,
           foregroundColor: Colors.white,
           title: const Text(
             'Sample Detail',

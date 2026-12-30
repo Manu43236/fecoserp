@@ -5,19 +5,20 @@ import 'package:fecos_mobile/app/theme/app_theme.dart';
 
 void main() {
   group('BrandingModel.fromJson', () {
-    test('parses valid branding', () {
+    test('parses valid branding (background ignored)', () {
       final b = BrandingModel.fromJson({
         'companyName': 'Acme Oil',
         'logoUrl': 'https://cdn.x.com/logo.png',
         'primaryColor': '#1E3A8A',
         'darkColor': '#0A1F4D',
         'accentColor': '#60A5FA',
-        'backgroundColor': '#FFFFFF',
+        'backgroundColor': '#FFFFFF', // present but deliberately ignored
       });
       expect(b.displayName, 'Acme Oil');
       expect(b.logoUrl, 'https://cdn.x.com/logo.png');
       expect(b.primary, const Color(0xFF1E3A8A));
-      expect(b.background, const Color(0xFFFFFFFF));
+      expect(b.dark, const Color(0xFF0A1F4D));
+      expect(b.accent, const Color(0xFF60A5FA));
     });
 
     test('invalid/missing colours fall back to FECOS defaults', () {
@@ -26,12 +27,10 @@ void main() {
         'primaryColor': 'blue',
         'darkColor': '#12345', // too short
         'accentColor': null,
-        // backgroundColor missing
       });
       expect(b.primary, BrandingModel.fecos.primary);
       expect(b.dark, BrandingModel.fecos.dark);
       expect(b.accent, BrandingModel.fecos.accent);
-      expect(b.background, BrandingModel.fecos.background);
     });
 
     test('blank company name defaults to FECOS', () {
@@ -40,19 +39,17 @@ void main() {
     });
 
     test('valid-but-too-light primary/dark fall back to FECOS (readability)', () {
-      // A near-white primary/dark would make white app-bar text and on-white
-      // content unreadable, so the "ink" channels revert to the FECOS default.
+      // A near-white primary/dark would make the app-bar / drawer header and
+      // on-white content unreadable, so the "ink" channels revert to FECOS.
       final b = BrandingModel.fromJson({
         'companyName': 'Glarey Co',
         'primaryColor': '#FFFFFF',
         'darkColor': '#F2F2F2',
-        'accentColor': '#FFEE00', // accent may stay light
-        'backgroundColor': '#FFFFFF', // background may stay light
+        'accentColor': '#FFEE00', // accent may stay light (it sits on dark)
       });
       expect(b.primary, BrandingModel.fecos.primary);
       expect(b.dark, BrandingModel.fecos.dark);
       expect(b.accent, const Color(0xFFFFEE00));
-      expect(b.background, const Color(0xFFFFFFFF));
     });
 
     test('a dark-enough tenant primary is kept', () {
@@ -74,13 +71,15 @@ void main() {
       );
     });
 
-    test('cache round-trip is stable and re-sanitised', () {
+    test('cache round-trip is stable and re-sanitised (no background key)', () {
       final b = BrandingModel.fromJson({
         'companyName': 'Acme',
         'primaryColor': '#1E3A8A',
         'logoUrl': 'https://x.com/l.png',
       });
-      final again = BrandingModel.fromJson(b.toCacheJson());
+      final cache = b.toCacheJson();
+      expect(cache.containsKey('backgroundColor'), isFalse);
+      final again = BrandingModel.fromJson(cache);
       expect(again.primary, b.primary);
       expect(again.displayName, b.displayName);
       expect(again.logoUrl, b.logoUrl);
@@ -93,18 +92,68 @@ void main() {
       expect(AppColors.onColor(const Color(0xFFF4F7FC)), Colors.black);
     });
 
-    test('app bar is branded primary with a readable foreground', () {
-      const tenant = BrandColors(
-        primary: Color(0xFF771100),
-        dark: Color(0xFF330700),
-        accent: Color(0xFFEE8866),
-        surface: Color(0xFFFFF8F5),
+    test('onDarkFor keeps a high-contrast accent', () {
+      // White accent on dark navy reads well → kept.
+      expect(
+        AppColors.onDarkFor(const Color(0xFFFFFFFF), const Color(0xFF0C2347)),
+        const Color(0xFFFFFFFF),
       );
+    });
+
+    test('onDarkFor: poor-contrast accent on a DARK dark falls back to white', () {
+      // Near-black accent on dark navy → unreadable → white (dark surface rule).
+      expect(
+        AppColors.onDarkFor(const Color(0xFF0A0A0A), const Color(0xFF0C2347)),
+        Colors.white,
+      );
+    });
+
+    test('onDarkFor: poor-contrast accent on a LIGHT dark falls back to black', () {
+      // White accent on a pale header → unreadable → black (light surface rule).
+      expect(
+        AppColors.onDarkFor(const Color(0xFFFFFFFF), const Color(0xFFEDEDED)),
+        Colors.black,
+      );
+    });
+
+    test('FECOS default accent is too low-contrast on navy → resolves to white', () {
+      // #3B82F6 on #0C2347 is ~4.24:1 (< WCAG AA 4.5), so the on-dark foreground
+      // for the default brand is white — matching the "dark Dark → white" rule.
+      expect(
+        AppColors.onDarkFor(BrandColors.fecos.accent, BrandColors.fecos.dark),
+        Colors.white,
+      );
+    });
+  });
+
+  group('theme', () {
+    const tenant = BrandColors(
+      primary: Color(0xFF771100),
+      dark: Color(0xFF330700),
+      accent: Color(0xFFEE8866),
+    );
+
+    test('app bar uses the dark brand colour with an on-dark foreground', () {
       AppColors.applyBrand(tenant);
       final bar = AppTheme.light.appBarTheme;
-      expect(bar.backgroundColor, AppColors.primary);
-      expect(bar.foregroundColor, AppColors.onPrimary);
-      expect(bar.foregroundColor, Colors.white); // dark primary → white text
+      expect(bar.backgroundColor, AppColors.dark);
+      expect(bar.foregroundColor, AppColors.onDark);
+      AppColors.resetBrand();
+    });
+
+    test('page background is a fixed neutral, never the brand', () {
+      AppColors.applyBrand(tenant);
+      expect(AppColors.surface, const Color(0xFFF8FAFC));
+      expect(AppTheme.light.scaffoldBackgroundColor, const Color(0xFFF8FAFC));
+      AppColors.resetBrand();
+    });
+
+    test('input fill is white (surfaceCard), not the page background', () {
+      AppColors.applyBrand(tenant);
+      final input = AppTheme.light.inputDecorationTheme;
+      expect(input.fillColor, AppColors.surfaceCard);
+      expect(input.fillColor, const Color(0xFFFFFFFF));
+      expect(input.fillColor, isNot(AppColors.surface));
       AppColors.resetBrand();
     });
   });
@@ -115,7 +164,6 @@ void main() {
         primary: Color(0xFF771100),
         dark: Color(0xFF330700),
         accent: Color(0xFFEE8866),
-        surface: Color(0xFFFFF8F5),
       );
       AppColors.applyBrand(tenant);
       expect(AppColors.primary, const Color(0xFF771100));

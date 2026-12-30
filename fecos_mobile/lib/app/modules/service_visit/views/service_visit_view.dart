@@ -147,7 +147,7 @@ class _MyVisitsScaffoldState extends State<_MyVisitsScaffold>
       final filtered = _ctrl.filterActive;
       return Scaffold(
         appBar: AppBar(
-          backgroundColor: AppColors.primary,
+          backgroundColor: AppColors.dark,
           foregroundColor: Colors.white,
           title: filtered
               ? const Text('Filtered Visits')
@@ -1468,7 +1468,7 @@ class _VisitDetailViewState extends State<_VisitDetailView> {
       backgroundColor: AppColors.surface,
       appBar: AppBar(
         title: Text(_formatDate(_visit.visitDate)),
-        backgroundColor: AppColors.primary,
+        backgroundColor: AppColors.dark,
         foregroundColor: Colors.white,
         actions: [
           Padding(
@@ -2245,7 +2245,7 @@ class _CreateVisitViewState extends State<_CreateVisitView> {
     return Scaffold(
       backgroundColor: AppColors.surface,
       appBar: AppBar(
-        backgroundColor: AppColors.primary,
+        backgroundColor: AppColors.dark,
         foregroundColor: Colors.white,
         title: const Text('New Visit'),
       ),

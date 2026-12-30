@@ -6,6 +6,9 @@
   --color-primary-light: #E8EEF5;
   --color-dark:          #0F2137;
   --color-accent:        #CBD5E1;
+  /* Derived at runtime (contrast-safe); these are the pre-login defaults. */
+  --color-on-dark:       #CBD5E1;
+  --color-on-primary:    #FFFFFF;
 
   --color-content-bg:    #F8FAFC;
   --color-surface:       #FFFFFF;

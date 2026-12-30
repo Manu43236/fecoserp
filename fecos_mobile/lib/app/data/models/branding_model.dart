@@ -15,7 +15,6 @@ class BrandingModel {
     required this.primary,
     required this.dark,
     required this.accent,
-    required this.background,
   });
 
   final String displayName;
@@ -23,7 +22,6 @@ class BrandingModel {
   final Color primary;
   final Color dark;
   final Color accent;
-  final Color background;
 
   static const _fecosName = 'FECOS';
 
@@ -34,29 +32,28 @@ class BrandingModel {
     primary: Color(0xFF15356B),
     dark: Color(0xFF0C2347),
     accent: Color(0xFF3B82F6),
-    background: Color(0xFFF4F7FC),
   );
 
   BrandColors toBrandColors() => BrandColors(
         primary: primary,
         dark: dark,
         accent: accent,
-        surface: background,
       );
 
   factory BrandingModel.fromJson(Map<String, dynamic> json) {
     final name = (json['companyName'] as String?)?.trim();
+    // `backgroundColor`, if present in the payload, is deliberately ignored:
+    // the page background is a fixed neutral (AppColors.surface), not brandable.
     return BrandingModel(
       displayName: (name == null || name.isEmpty) ? _fecosName : name,
       logoUrl: _sanitizeUrl(json['logoUrl'] as String?),
-      // primary/dark are "ink": they fill the app bar (white/black text sits on
-      // them) AND they colour icons/text on white cards. A too-light value breaks
-      // both, so anything lighter than mid-grey falls back to the FECOS default.
+      // primary/dark are "ink": dark fills the app bar / drawer header (accent
+      // text sits on it). A too-light value breaks that, so anything lighter than
+      // mid-grey falls back to the FECOS default.
       primary: _ink(json['primaryColor'] as String?, fecos.primary),
       dark: _ink(json['darkColor'] as String?, fecos.dark),
-      // accent/background are allowed to be light.
+      // accent is allowed to be light (it sits on the dark chrome).
       accent: _parseColor(json['accentColor'] as String?, fecos.accent),
-      background: _parseColor(json['backgroundColor'] as String?, fecos.background),
     );
   }
 
@@ -75,7 +72,6 @@ class BrandingModel {
         'primaryColor': _hex(primary),
         'darkColor': _hex(dark),
         'accentColor': _hex(accent),
-        'backgroundColor': _hex(background),
       };
 
   static Color _parseColor(String? hex, Color fallback) {

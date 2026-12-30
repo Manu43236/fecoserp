@@ -10,6 +10,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
 import { useTenantStore } from '@/store/tenantStore'
+import { onDark, readableOn } from '@/lib/color'
 import type { Role } from '@/types'
 import fecosLogo from '@/assets/fecos_logo.png'
 
@@ -122,7 +123,7 @@ function GroupedSidebarNav({ entries, onNavigate }: { entries: NavEntry[]; onNav
     if (activeGroupLabel) setExpanded(activeGroupLabel)
   }, [activeGroupLabel])
 
-  const accentMuted = `color-mix(in srgb, var(--color-accent) 85%, transparent)`
+  const accentMuted = `color-mix(in srgb, var(--color-on-dark) 85%, transparent)`
 
   return (
     <>
@@ -141,7 +142,7 @@ function GroupedSidebarNav({ entries, onNavigate }: { entries: NavEntry[]; onNav
               }
               style={({ isActive }) => ({
                 backgroundColor: isActive ? 'var(--color-primary)' : undefined,
-                color: isActive ? '#fff' : accentMuted,
+                color: isActive ? 'var(--color-on-primary)' : accentMuted,
               })}
             >
               {({ isActive }) => (
@@ -163,7 +164,7 @@ function GroupedSidebarNav({ entries, onNavigate }: { entries: NavEntry[]; onNav
             <button
               onClick={() => setExpanded(isOpen ? null : entry.label)}
               className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 hover:bg-white/8"
-              style={{ color: isActive ? 'var(--color-accent)' : accentMuted }}
+              style={{ color: isActive ? 'var(--color-on-dark)' : accentMuted }}
             >
               <GroupIcon size={16} strokeWidth={1.75} style={{ opacity: isActive ? 1 : 0.65, flexShrink: 0 }} />
               <span className={`flex-1 text-left ${isActive ? 'font-semibold' : 'font-medium'}`}>
@@ -197,7 +198,7 @@ function GroupedSidebarNav({ entries, onNavigate }: { entries: NavEntry[]; onNav
                       }
                       style={({ isActive }) => ({
                         backgroundColor: isActive ? 'var(--color-primary)' : undefined,
-                        color: isActive ? '#fff' : accentMuted,
+                        color: isActive ? 'var(--color-on-primary)' : accentMuted,
                       })}
                     >
                       {({ isActive }) => (
@@ -222,7 +223,7 @@ function GroupedSidebarNav({ entries, onNavigate }: { entries: NavEntry[]; onNav
 
 // ── Flat sidebar nav (existing behavior) ──────────────────────────────────────
 function FlatSidebarNav({ items, onNavigate }: { items: NavItem[]; onNavigate: () => void }) {
-  const accentMuted = `color-mix(in srgb, var(--color-accent) 85%, transparent)`
+  const accentMuted = `color-mix(in srgb, var(--color-on-dark) 85%, transparent)`
   return (
     <>
       {items.map(item => {
@@ -239,7 +240,7 @@ function FlatSidebarNav({ items, onNavigate }: { items: NavItem[]; onNavigate: (
             }
             style={({ isActive }) => ({
               backgroundColor: isActive ? 'var(--color-primary)' : undefined,
-              color: isActive ? '#fff' : accentMuted,
+              color: isActive ? 'var(--color-on-primary)' : accentMuted,
             })}
           >
             {({ isActive }) => (
@@ -269,9 +270,15 @@ export function AppLayout() {
 
   useEffect(() => {
     const root = document.documentElement
+    const dark   = user?.darkColor   ?? '#0F2137'
+    const accent = user?.accentColor ?? '#CBD5E1'
     root.style.setProperty('--color-primary', user?.primaryColor ?? '#1E3A5F')
-    root.style.setProperty('--color-dark',    user?.darkColor    ?? '#0F2137')
-    root.style.setProperty('--color-accent',  user?.accentColor  ?? '#CBD5E1')
+    root.style.setProperty('--color-dark',    dark)
+    root.style.setProperty('--color-accent',  accent)
+    // Readable foreground for sidebar/app-bar text + icons (accent on dark,
+    // with a black/white contrast fallback).
+    root.style.setProperty('--color-on-dark', onDark(accent, dark))
+    root.style.setProperty('--color-on-primary', readableOn(user?.primaryColor ?? '#1E3A5F'))
   }, [user?.primaryColor, user?.darkColor, user?.accentColor])
 
   function handleExit() {
@@ -316,12 +323,12 @@ export function AppLayout() {
           <div className="flex items-center gap-2.5 px-2 py-2 rounded-lg">
             <div
               className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-xs font-bold"
-              style={{ backgroundColor: 'rgba(255,255,255,0.12)', color: 'var(--color-accent)' }}
+              style={{ backgroundColor: 'rgba(255,255,255,0.12)', color: 'var(--color-on-dark)' }}
             >
               {userInitials(user?.fullName)}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold truncate leading-tight" style={{ color: 'var(--color-accent)' }}>
+              <p className="text-xs font-semibold truncate leading-tight" style={{ color: 'var(--color-on-dark)' }}>
                 {user?.fullName}
               </p>
               <p className="text-[10px] mt-0.5 truncate" style={{ color: 'rgba(203,213,225,0.45)' }}>
@@ -333,7 +340,7 @@ export function AppLayout() {
               title="Sign out"
               className="w-7 h-7 rounded-md flex items-center justify-center transition-colors shrink-0"
               style={{ color: 'rgba(203,213,225,0.45)' }}
-              onMouseEnter={e => (e.currentTarget.style.color = 'var(--color-accent)')}
+              onMouseEnter={e => (e.currentTarget.style.color = 'var(--color-on-dark)')}
               onMouseLeave={e => (e.currentTarget.style.color = 'rgba(203,213,225,0.45)')}
             >
               <LogOut size={13} strokeWidth={1.75} />

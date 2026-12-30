@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Role } from '@/types'
+import { onDark, readableOn } from '@/lib/color'
 
 interface AuthUser {
   id: string
@@ -51,9 +52,16 @@ export function hasAnyRole(
 
 export function applyTenantTheme(user: AuthUser | null) {
   const root = document.documentElement
-  root.style.setProperty('--color-primary', user?.primaryColor ?? DEFAULT_PRIMARY)
-  root.style.setProperty('--color-dark',    user?.darkColor    ?? DEFAULT_DARK)
-  root.style.setProperty('--color-accent',  user?.accentColor  ?? DEFAULT_ACCENT)
+  const primary = user?.primaryColor ?? DEFAULT_PRIMARY
+  const dark    = user?.darkColor    ?? DEFAULT_DARK
+  const accent  = user?.accentColor  ?? DEFAULT_ACCENT
+  root.style.setProperty('--color-primary', primary)
+  root.style.setProperty('--color-dark',    dark)
+  root.style.setProperty('--color-accent',  accent)
+  // Derived, contrast-safe foregrounds: accent on the dark chrome, and readable
+  // text on primary. Page background stays a fixed neutral (never brandable).
+  root.style.setProperty('--color-on-dark',    onDark(accent, dark))
+  root.style.setProperty('--color-on-primary', readableOn(primary))
 }
 
 export const useAuthStore = create<AuthState>()(

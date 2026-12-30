@@ -6,25 +6,24 @@ import type { TenantConfig } from '@/types'
 import { useTenantStore } from '@/store/tenantStore'
 import { useDialogs } from '@/components/ui/DialogProvider'
 import { Button } from '@/components/ui/Button'
+import { onDark, readableOn } from '@/lib/color'
 
 // FECOS brand defaults — the fallback a field reverts to when left empty.
 const FECOS = {
   primaryColor: '#15356B',
   darkColor: '#0C2347',
   accentColor: '#3B82F6',
-  backgroundColor: '#F4F7FC',
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/
 const NAME_MAX = 80
 
-type ColorKey = 'primaryColor' | 'darkColor' | 'accentColor' | 'backgroundColor'
+type ColorKey = 'primaryColor' | 'darkColor' | 'accentColor'
 
 const COLOR_FIELDS: { key: ColorKey; label: string; hint: string }[] = [
-  { key: 'primaryColor',    label: 'Primary',    hint: 'Headers, buttons, highlights' },
-  { key: 'darkColor',       label: 'Dark',       hint: 'Deep accents and gradients' },
-  { key: 'accentColor',     label: 'Accent',     hint: 'Secondary highlights' },
-  { key: 'backgroundColor', label: 'Background', hint: 'App background (mobile)' },
+  { key: 'primaryColor', label: 'Primary', hint: 'Buttons, selected items, list headers' },
+  { key: 'darkColor',    label: 'Dark',    hint: 'Sidebar + app-bar background' },
+  { key: 'accentColor',  label: 'Accent',  hint: 'Text & icons on the sidebar/app-bar' },
 ]
 
 export default function SettingsPage() {
@@ -38,11 +37,14 @@ export default function SettingsPage() {
     primaryColor: config?.primaryColor ?? FECOS.primaryColor,
     darkColor: config?.darkColor ?? FECOS.darkColor,
     accentColor: config?.accentColor ?? FECOS.accentColor,
-    backgroundColor: config?.backgroundColor ?? FECOS.backgroundColor,
   })
 
   const errors = useMemo(() => validate(companyName, colors), [companyName, colors])
   const hasErrors = Object.keys(errors).length > 0
+
+  // Accent only ever shows on the dark chrome. When the Dark colour reads light
+  // the readable accent is black; when it reads dark it's white.
+  const suggestedAccent = HEX.test(colors.darkColor) ? readableOn(colors.darkColor) : null
 
   const mutation = useMutation({
     mutationFn: (data: UpdateBrandingRequest) => authApi.updateBranding(data),
@@ -67,7 +69,13 @@ export default function SettingsPage() {
   })
 
   function setColor(key: ColorKey, value: string) {
-    setColors(prev => ({ ...prev, [key]: value }))
+    setColors(prev => {
+      const next = { ...prev, [key]: value }
+      // Changing Dark re-suggests the on-dark accent; the user can still edit
+      // the accent afterwards.
+      if (key === 'darkColor' && HEX.test(value)) next.accentColor = readableOn(value)
+      return next
+    })
   }
 
   function onSave() {
@@ -133,6 +141,11 @@ export default function SettingsPage() {
                     value={colors[f.key]}
                     error={errors[f.key]}
                     onChange={v => setColor(f.key, v)}
+                    note={
+                      f.key === 'accentColor' && suggestedAccent
+                        ? `Suggested for your Dark colour: ${suggestedAccent.toUpperCase()}`
+                        : undefined
+                    }
                   />
                 ))}
               </div>
@@ -180,13 +193,14 @@ export default function SettingsPage() {
 
 // ── Color field: swatch picker + hex text input, kept in sync ──────────────────
 function ColorField({
-  label, hint, value, error, onChange,
+  label, hint, value, error, onChange, note,
 }: {
   label: string
   hint: string
   value: string
   error?: string
   onChange: (v: string) => void
+  note?: string
 }) {
   const safe = HEX.test(value) ? value : '#000000'
   return (
@@ -210,13 +224,15 @@ function ColorField({
           className="mt-1 w-full rounded-md border px-2.5 py-1.5 text-sm font-mono focus:outline-none focus:ring-2"
           style={{ borderColor: error ? '#ef4444' : '#e5e7eb' }}
         />
-        {error && <p className="text-xs text-red-500 mt-0.5">{error}</p>}
+        {error
+          ? <p className="text-xs text-red-500 mt-0.5">{error}</p>
+          : note && <p className="text-[11px] text-gray-400 mt-0.5">{note}</p>}
       </div>
     </div>
   )
 }
 
-// ── Preview: a sample app bar + buttons rendered with the chosen colours ───────
+// ── Preview: a sample dark app bar + buttons rendered with the chosen colours ──
 function Preview({
   companyName, colors,
 }: {
@@ -226,21 +242,22 @@ function Preview({
   const p = HEX.test(colors.primaryColor) ? colors.primaryColor : FECOS.primaryColor
   const d = HEX.test(colors.darkColor) ? colors.darkColor : FECOS.darkColor
   const a = HEX.test(colors.accentColor) ? colors.accentColor : FECOS.accentColor
-  const bg = HEX.test(colors.backgroundColor) ? colors.backgroundColor : FECOS.backgroundColor
-  const onP = readableOn(p)
+  const onD = onDark(a, d)        // accent on the dark bar (with contrast fallback)
+  const onP = readableOn(p)       // readable text on primary
+  const pageBg = '#F8FAFC'        // fixed neutral page background (not brandable)
 
   return (
     <div className="rounded-xl border border-gray-200 overflow-hidden shadow-sm">
-      {/* app bar */}
-      <div className="px-4 py-3 flex items-center gap-2" style={{ backgroundColor: p, color: onP }}>
+      {/* app bar — dark background, accent (on-dark) foreground */}
+      <div className="px-4 py-3 flex items-center gap-2" style={{ backgroundColor: d, color: onD }}>
         <div className="h-6 w-6 rounded-md grid place-items-center text-[11px] font-bold"
-             style={{ backgroundColor: onP === '#ffffff' ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.12)' }}>
+             style={{ backgroundColor: onD, color: d }}>
           {companyName.charAt(0).toUpperCase()}
         </div>
         <span className="text-sm font-semibold truncate">{companyName}</span>
       </div>
       {/* body */}
-      <div className="p-4 space-y-3" style={{ backgroundColor: bg }}>
+      <div className="p-4 space-y-3" style={{ backgroundColor: pageBg }}>
         <div className="rounded-lg bg-white border border-gray-200 p-3">
           <div className="h-2.5 w-24 rounded" style={{ backgroundColor: p }} />
           <div className="h-2 w-40 rounded bg-gray-200 mt-2" />
@@ -250,11 +267,8 @@ function Preview({
           <div className="rounded-md px-3 py-1.5 text-xs font-semibold" style={{ backgroundColor: p, color: onP }}>
             Primary
           </div>
-          <div className="rounded-md px-3 py-1.5 text-xs font-semibold" style={{ backgroundColor: d, color: readableOn(d) }}>
+          <div className="rounded-md px-3 py-1.5 text-xs font-semibold" style={{ backgroundColor: d, color: onD }}>
             Dark
-          </div>
-          <div className="rounded-md px-3 py-1.5 text-xs font-semibold" style={{ backgroundColor: a, color: readableOn(a) }}>
-            Accent
           </div>
         </div>
       </div>
@@ -270,17 +284,6 @@ function Preview({
       </div>
     </div>
   )
-}
-
-// Black or white text for best contrast on a given hex background (luminance).
-function readableOn(hex: string): string {
-  if (!HEX.test(hex)) return '#000000'
-  const r = parseInt(hex.slice(1, 3), 16) / 255
-  const g = parseInt(hex.slice(3, 5), 16) / 255
-  const b = parseInt(hex.slice(5, 7), 16) / 255
-  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
-  const lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
-  return lum > 0.5 ? '#000000' : '#ffffff'
 }
 
 function validate(name: string, colors: Record<ColorKey, string>): Partial<Record<'companyName' | ColorKey, string>> {

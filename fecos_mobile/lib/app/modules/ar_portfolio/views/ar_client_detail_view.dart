@@ -29,7 +29,7 @@ class ArClientDetailView extends StatelessWidget {
         child: Scaffold(
           backgroundColor: AppColors.surface,
           appBar: AppBar(
-            backgroundColor: AppColors.primary,
+            backgroundColor: AppColors.dark,
             foregroundColor: Colors.white,
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
