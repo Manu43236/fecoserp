@@ -34,16 +34,15 @@ jobs:
             git fetch --all
             git reset --hard origin/main
             COMPOSE="docker compose -f docker-compose.prod.yml --env-file .env"
-            # nginx.conf is bind-mounted read-only, so the new file is already
-            # visible inside the running container.
-            if [ -n "$($COMPOSE ps --status running -q nginx)" ]; then
-              # Validate first; a bad config fails the workflow here while the
-              # running nginx keeps its old in-memory config.
-              $COMPOSE exec -T nginx nginx -t
-              $COMPOSE exec -T nginx nginx -s reload
-            else
-              # Not running: start only nginx, never its web/api/db deps.
-              $COMPOSE up -d --no-deps nginx
-            fi
+            # nginx.conf is a SINGLE-FILE bind mount. git reset --hard can replace
+            # the file with a new inode, so a running container still sees the OLD
+            # file and exec nginx -t / reload would validate+serve stale config.
+            # 1) Validate the NEW host file in a throwaway container (fresh mount);
+            #    a bad config fails here, before the running nginx is touched.
+            $COMPOSE run --rm -T --no-deps nginx nginx -t
+            # 2) Recreate ONLY nginx so the live container re-mounts the current
+            #    inode. --force-recreate also starts it if it was down. No --build;
+            #    --no-deps keeps web/api/db untouched.
+            $COMPOSE up -d --no-deps --force-recreate nginx
             docker image prune -f
           '
