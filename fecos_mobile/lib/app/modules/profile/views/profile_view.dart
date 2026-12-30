@@ -54,7 +54,7 @@ class ProfileView extends GetView<ProfileController> {
                     child: Center(
                       child: Text(
                         user?.initial ?? '?',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 30,
                           fontWeight: FontWeight.w700,
                           color: AppColors.primary,
@@ -93,7 +93,7 @@ class ProfileView extends GetView<ProfileController> {
                             const SizedBox(width: 5),
                             Text(
                               label,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
                                 color: AppColors.primary,
@@ -134,7 +134,7 @@ class ProfileView extends GetView<ProfileController> {
                       final syncing =
                           Get.find<SyncService>().isSyncing.value;
                       if (syncing) {
-                        return const SizedBox(
+                        return SizedBox(
                           width: 16,
                           height: 16,
                           child: CircularProgressIndicator(
@@ -276,7 +276,7 @@ class ProfileView extends GetView<ProfileController> {
                       actions: [
                         TextButton(
                           onPressed: () => Navigator.of(context).pop(),
-                          child: const Text('OK',
+                          child: Text('OK',
                               style: TextStyle(
                                   color: AppColors.primary,
                                   fontWeight: FontWeight.w600)),
@@ -513,7 +513,7 @@ class _PinField extends StatelessWidget {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+            borderSide: BorderSide(color: AppColors.primary, width: 1.5),
           ),
         ),
       );

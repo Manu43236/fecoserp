@@ -15,5 +15,15 @@ class StorageService extends GetxService {
   Future<String?> getUser() => _storage.read(key: userKey);
   Future<void> setUser(String json) => _storage.write(key: userKey, value: json);
 
+  // Branding is cached per tenant so a restored session can theme offline, and
+  // one tenant's brand can never be read for another. clearAll() on logout wipes it.
+  static String _brandingKey(String tenantId) => 'fecos_branding_$tenantId';
+
+  Future<String?> getBranding(String tenantId) =>
+      _storage.read(key: _brandingKey(tenantId));
+
+  Future<void> setBranding(String tenantId, String json) =>
+      _storage.write(key: _brandingKey(tenantId), value: json);
+
   Future<void> clearAll() => _storage.deleteAll();
 }

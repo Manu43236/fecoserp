@@ -127,7 +127,7 @@ class _AddPhotoButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
             color: AppColors.surface,
           ),
-          child: const Column(
+          child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(Icons.add_a_photo, color: AppColors.primary, size: 28),

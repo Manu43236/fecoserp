@@ -188,7 +188,7 @@ class _PlanDetailBody extends StatelessWidget {
           // Products header
           Row(
             children: [
-              const Icon(Icons.science_outlined,
+              Icon(Icons.science_outlined,
                   size: 16, color: AppColors.primary),
               const SizedBox(width: 6),
               Text(
@@ -229,7 +229,7 @@ class _PlanDetailBody extends StatelessWidget {
 
           // History section
           Row(
-            children: const [
+            children: [
               Icon(Icons.history_rounded, size: 16, color: AppColors.primary),
               SizedBox(width: 6),
               Text(

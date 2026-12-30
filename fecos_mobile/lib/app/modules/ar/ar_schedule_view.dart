@@ -52,7 +52,7 @@ class _ArScheduleViewState extends State<ArScheduleView> {
     return Scaffold(
       backgroundColor: AppColors.surface,
       body: NestedScrollView(
-        headerSliverBuilder: (_, __) => [
+        headerSliverBuilder: (_, _) => [
           SliverAppBar(
             pinned: true,
             backgroundColor: AppColors.dark,
@@ -208,7 +208,7 @@ class _VisitCard extends StatelessWidget {
                       if (refNumber != null)
                         Text(
                           refNumber,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             color: AppColors.primary,
                             fontWeight: FontWeight.w600,

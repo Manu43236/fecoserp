@@ -244,7 +244,7 @@ class _StopDetailViewState extends State<StopDetailView> {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.location_on_outlined,
+                  Icon(Icons.location_on_outlined,
                       size: 16, color: AppColors.primary),
                   const SizedBox(width: 6),
                   Expanded(
@@ -298,7 +298,7 @@ class _StopDetailViewState extends State<StopDetailView> {
               icon: Icons.schedule_rounded,
               color: AppColors.primary,
               label: _formatDeliveryDateTime(_deliveredAt),
-              trailing: const Icon(Icons.edit_rounded,
+              trailing: Icon(Icons.edit_rounded,
                   size: 14, color: AppColors.primary),
             ),
           ),
@@ -489,7 +489,7 @@ class _QtyRow extends StatelessWidget {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(
+                        borderSide: BorderSide(
                             color: AppColors.primary, width: 1.5),
                       ),
                       contentPadding: const EdgeInsets.symmetric(

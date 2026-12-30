@@ -1,43 +1,82 @@
 import 'package:flutter/material.dart';
 
+/// The four brandable colours. Everything else (neutrals, status colours) is
+/// brand-agnostic so a tenant can never make the app unreadable.
+class BrandColors {
+  const BrandColors({
+    required this.primary,
+    required this.dark,
+    required this.accent,
+    required this.surface,
+  });
+
+  final Color primary;
+  final Color dark;
+  final Color accent;
+  final Color surface;
+
+  /// FECOS dark-blue brand — shown pre-login and used as the fallback.
+  /// Must match the backend Branding.FECOS_* defaults.
+  static const fecos = BrandColors(
+    primary: Color(0xFF15356B),
+    dark: Color(0xFF0C2347),
+    accent: Color(0xFF3B82F6),
+    surface: Color(0xFFF4F7FC),
+  );
+}
+
 abstract final class AppColors {
-  static const primary = Color(0xFF751903);
-  static const dark = Color(0xFF3F0C00);
-  static const accent = Color(0xFFE5D4CF);
-  static const surface = Color(0xFFF9F5F4);
+  // Current brand — mutable so every `AppColors.primary` reference re-themes at
+  // once. Starts as FECOS and only changes after login (see BrandingController).
+  static BrandColors _brand = BrandColors.fecos;
+
+  static void applyBrand(BrandColors brand) => _brand = brand;
+  static void resetBrand() => _brand = BrandColors.fecos;
+
+  // Brandable (dynamic)
+  static Color get primary => _brand.primary;
+  static Color get dark => _brand.dark;
+  static Color get accent => _brand.accent;
+  static Color get surface => _brand.surface;
+
+  // Neutral / semantic (fixed — kept readable regardless of tenant brand)
   static const surfaceCard = Color(0xFFFFFFFF);
-  static const border = Color(0xFFE8D5CF);
-  static const textPrimary = Color(0xFF1A0A08);
-  static const textSecondary = Color(0xFF6B4A44);
-  static const textHint = Color(0xFF9E7A74);
+  static const border = Color(0xFFE2E8F0);
+  static const textPrimary = Color(0xFF0F172A);
+  static const textSecondary = Color(0xFF475569);
+  static const textHint = Color(0xFF94A3B8);
   static const success = Color(0xFF16A34A);
   static const warning = Color(0xFFCA8A04);
   static const danger = Color(0xFFDC2626);
   static const info = Color(0xFF2563EB);
+
+  /// Readable black/white for text/icons sitting ON [background], by luminance.
+  static Color onColor(Color background) =>
+      background.computeLuminance() > 0.5 ? Colors.black : Colors.white;
 }
 
 abstract final class AppTheme {
   static ThemeData get light => ThemeData(
         useMaterial3: true,
-        colorScheme: const ColorScheme(
+        colorScheme: ColorScheme(
           brightness: Brightness.light,
           primary: AppColors.primary,
-          onPrimary: Colors.white,
+          onPrimary: AppColors.onColor(AppColors.primary),
           secondary: AppColors.dark,
-          onSecondary: Colors.white,
+          onSecondary: AppColors.onColor(AppColors.dark),
           surface: AppColors.surface,
-          onSurface: AppColors.textPrimary,
+          onSurface: AppColors.onColor(AppColors.surface),
           error: AppColors.danger,
           onError: Colors.white,
         ),
         scaffoldBackgroundColor: AppColors.surface,
-        appBarTheme: const AppBarTheme(
+        appBarTheme: AppBarTheme(
           backgroundColor: AppColors.dark,
-          foregroundColor: Colors.white,
+          foregroundColor: AppColors.onColor(AppColors.dark),
           elevation: 0,
           centerTitle: false,
           titleTextStyle: TextStyle(
-            color: Colors.white,
+            color: AppColors.onColor(AppColors.dark),
             fontSize: 18,
             fontWeight: FontWeight.w600,
           ),
@@ -45,7 +84,7 @@ abstract final class AppTheme {
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
+            foregroundColor: AppColors.onColor(AppColors.primary),
             minimumSize: const Size(double.infinity, 52),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
@@ -62,7 +101,7 @@ abstract final class AppTheme {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: AppColors.primary, width: 2),
+            borderSide: BorderSide(color: AppColors.primary, width: 2),
           ),
           labelStyle: const TextStyle(color: AppColors.textSecondary),
         ),

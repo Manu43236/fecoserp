@@ -217,7 +217,7 @@ class _MyRoutesViewState extends State<MyRoutesView> {
           queryParameters: {
             'size': 50,
             'withStops': true, // so cards can lead with client · lease
-            if (driverId != null) 'driverId': driverId,
+            'driverId': ?driverId,
           },
         );
         final content = res.data!['data']['content'] as List;
@@ -303,7 +303,7 @@ class _MyRoutesViewState extends State<MyRoutesView> {
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
           ),
           actions: [_filterAction(), _refreshAction()],
-          bottom: const TabBar(
+          bottom: TabBar(
             indicatorColor: AppColors.primary,
             labelColor: Colors.white,
             unselectedLabelColor: Colors.white70,
@@ -664,7 +664,7 @@ class _CollapsibleSectionHeader extends StatelessWidget {
             const Spacer(),
             Text(
               expanded ? 'Hide' : 'Show all',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: AppColors.primary,

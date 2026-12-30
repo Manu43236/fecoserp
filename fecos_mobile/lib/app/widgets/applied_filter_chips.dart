@@ -66,7 +66,7 @@ class AppliedFilterChips extends StatelessWidget {
         children: [
           Text(
             f.label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
               color: AppColors.primary,
@@ -79,7 +79,7 @@ class AppliedFilterChips extends StatelessWidget {
             child: Semantics(
               button: true,
               label: 'Remove ${f.label} filter',
-              child: const Icon(
+              child: Icon(
                 Icons.close_rounded,
                 size: 15,
                 color: AppColors.primary,

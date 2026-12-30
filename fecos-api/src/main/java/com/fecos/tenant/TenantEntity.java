@@ -32,6 +32,9 @@ public class TenantEntity extends BaseEntity {
     @Column(name = "accent_color", length = 7)
     private String accentColor;
 
+    @Column(name = "background_color", length = 7)
+    private String backgroundColor;
+
     @Column(name = "email_from")
     private String emailFrom;
 

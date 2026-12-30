@@ -236,7 +236,7 @@ class _SkipSheetState extends State<_SkipSheet> {
                                     child: Container(
                                       width: 10,
                                       height: 10,
-                                      decoration: const BoxDecoration(
+                                      decoration: BoxDecoration(
                                         shape: BoxShape.circle,
                                         color: AppColors.primary,
                                       ),
@@ -356,7 +356,7 @@ class _RouteHeader extends StatelessWidget {
             const SizedBox(height: 12),
             Row(
               children: [
-                const Icon(Icons.local_shipping_rounded,
+                Icon(Icons.local_shipping_rounded,
                     size: 16, color: AppColors.primary),
                 const SizedBox(width: 6),
                 Text(route.truckNumber ?? 'No truck assigned',
@@ -821,7 +821,9 @@ class _StartRouteSheetState extends State<_StartRouteSheet> {
   @override
   void dispose() {
     _notesController.dispose();
-    for (final c in _qtyControllers.values) c.dispose();
+    for (final c in _qtyControllers.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -833,7 +835,9 @@ class _StartRouteSheetState extends State<_StartRouteSheet> {
 
   void _allGood() {
     setState(() {
-      for (var i = 0; i < _passed.length; i++) _passed[i] = true;
+      for (var i = 0; i < _passed.length; i++) {
+        _passed[i] = true;
+      }
     });
   }
 
@@ -1212,7 +1216,7 @@ class _SheetStopLoad extends StatelessWidget {
                     ),
                     alignment: Alignment.center,
                     child: Text('${index + 1}',
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                             color: AppColors.primary)),

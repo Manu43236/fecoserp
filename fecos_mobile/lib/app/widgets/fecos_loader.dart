@@ -6,7 +6,7 @@ class FecosLoader extends StatelessWidget {
   const FecosLoader({super.key});
 
   @override
-  Widget build(BuildContext context) => const Center(
+  Widget build(BuildContext context) => Center(
         child: CircularProgressIndicator(
           color: AppColors.primary,
           strokeWidth: 3,
@@ -16,7 +16,7 @@ class FecosLoader extends StatelessWidget {
 
 class FecosOverlayLoader {
   static void show() => Get.dialog(
-        const ColoredBox(
+        ColoredBox(
           color: Colors.black45,
           child: Center(
             child: Card(
@@ -60,7 +60,7 @@ class FecosListShimmer extends StatelessWidget {
   Widget build(BuildContext context) => ListView.separated(
         padding: const EdgeInsets.all(16),
         itemCount: itemCount,
-        separatorBuilder: (_, __) => const SizedBox(height: 12),
-        itemBuilder: (_, __) => const FecosShimmer(),
+        separatorBuilder: (_, _) => const SizedBox(height: 12),
+        itemBuilder: (_, _) => const FecosShimmer(),
       );
 }

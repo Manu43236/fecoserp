@@ -29,6 +29,26 @@ public class TenantService {
                 .orElseThrow(() -> new EntityNotFoundException("Tenant not found: " + subdomain));
     }
 
+    /**
+     * Resolve the tenant whose branding a client may read. An authenticated user always
+     * gets their OWN tenant (from the JWT identity) — never a subdomain another client
+     * could spoof — which keeps branding tenant-isolated. The subdomain is used only
+     * pre-login (web host/header), where there is no authenticated user.
+     */
+    public TenantEntity resolveForConfig(UUID authUserId, String subdomain) {
+        if (authUserId != null) {
+            UUID tenantId = userRepository.findById(authUserId)
+                    .map(UserEntity::getTenantId).orElse(null);
+            if (tenantId != null) {
+                return tenantRepository.findByIdAndIsDeletedFalse(tenantId).orElse(null);
+            }
+        }
+        if (subdomain != null) {
+            return tenantRepository.findBySubdomainAndIsDeletedFalse(subdomain).orElse(null);
+        }
+        return null;
+    }
+
     public List<TenantResponse> findAll() {
         return tenantRepository.findAllByIsDeletedFalseOrderByCompanyNameAsc()
                 .stream().map(TenantResponse::from).toList();
@@ -48,6 +68,7 @@ public class TenantService {
         tenant.setPrimaryColor(req.getPrimaryColor() != null ? req.getPrimaryColor() : "#751903");
         tenant.setDarkColor(req.getDarkColor() != null ? req.getDarkColor() : "#3F0C00");
         tenant.setAccentColor(req.getAccentColor() != null ? req.getAccentColor() : "#E5D4CF");
+        if (req.getBackgroundColor() != null) tenant.setBackgroundColor(req.getBackgroundColor());
         tenant.setPlan(req.getPlan() != null ? TenantPlan.valueOf(req.getPlan()) : TenantPlan.PILOT);
         tenant.setActive(true);
         tenant = tenantRepository.save(tenant);
@@ -80,6 +101,7 @@ public class TenantService {
         if (req.getPrimaryColor() != null) tenant.setPrimaryColor(req.getPrimaryColor());
         if (req.getDarkColor() != null) tenant.setDarkColor(req.getDarkColor());
         if (req.getAccentColor() != null) tenant.setAccentColor(req.getAccentColor());
+        if (req.getBackgroundColor() != null) tenant.setBackgroundColor(req.getBackgroundColor());
         if (req.getPlan() != null) tenant.setPlan(TenantPlan.valueOf(req.getPlan()));
         if (req.getLogoUrl() != null) tenant.setLogoUrl(req.getLogoUrl());
 

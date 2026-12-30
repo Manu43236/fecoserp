@@ -1018,7 +1018,7 @@ class _VisitCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 GestureDetector(
                   onTap: _viewPdf,
-                  child: const Icon(
+                  child: Icon(
                     Icons.picture_as_pdf_outlined,
                     size: 20,
                     color: AppColors.primary,

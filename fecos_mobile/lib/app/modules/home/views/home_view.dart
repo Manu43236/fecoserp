@@ -8,6 +8,7 @@ import 'package:fecos_mobile/app/modules/service_visit/controllers/service_visit
 import 'package:fecos_mobile/app/modules/main/controllers/main_controller.dart';
 import 'package:fecos_mobile/app/modules/main/views/ar_shell.dart';
 import 'package:fecos_mobile/app/theme/app_theme.dart';
+import 'package:fecos_mobile/app/widgets/brand_mark.dart';
 import 'package:fecos_mobile/app/widgets/assignment_chip.dart';
 import 'package:fecos_mobile/app/widgets/fecos_shimmer.dart';
 import 'package:fecos_mobile/app/widgets/fecos_snackbar.dart';
@@ -1031,7 +1032,7 @@ class _TodayHeroCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           colors: [Color(0xFF3B0900), AppColors.primary],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -1481,7 +1482,7 @@ class _VisitCard extends StatelessWidget {
                   color: Colors.white.withValues(alpha: 0.7),
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: const Center(
+                child: Center(
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -1692,7 +1693,7 @@ class _UpcomingSection extends StatelessWidget {
                 color: AppColors.primary.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(Icons.calendar_today_rounded,
+              child: Icon(Icons.calendar_today_rounded,
                   size: 18, color: AppColors.primary),
             ),
             title: Text(
@@ -1804,6 +1805,14 @@ class _StHeroAppBar extends StatelessWidget {
         elevation: 0,
         shadowColor: Colors.transparent,
         automaticallyImplyLeading: false,
+        leadingWidth: 160,
+        leading: const Padding(
+          padding: EdgeInsets.only(left: 16),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: BrandMark(color: AppColors.textPrimary),
+          ),
+        ),
         toolbarHeight: 60,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1936,7 +1945,7 @@ class _WeekStatCard extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 36,
                 fontWeight: FontWeight.w800,
                 color: AppColors.primary,
@@ -2017,7 +2026,7 @@ class _GreetingAppBar extends StatelessWidget {
         ],
         flexibleSpace: FlexibleSpaceBar(
           background: Container(
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
@@ -2029,6 +2038,8 @@ class _GreetingAppBar extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
+                const BrandMark(color: Colors.white, height: 24, fontSize: 16),
+                const SizedBox(height: 8),
                 Text(
                   '$_greeting, $firstName',
                   style: const TextStyle(
@@ -2080,7 +2091,7 @@ class _SectionLabel extends StatelessWidget {
           if (onTap != null)
             GestureDetector(
               onTap: onTap,
-              child: const Text(
+              child: Text(
                 'See all',
                 style: TextStyle(
                   fontSize: 12,

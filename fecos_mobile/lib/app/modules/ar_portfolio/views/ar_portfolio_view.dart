@@ -105,7 +105,7 @@ class _SearchBar extends StatelessWidget {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+            borderSide: BorderSide(color: AppColors.primary, width: 1.5),
           ),
           contentPadding: const EdgeInsets.symmetric(vertical: 10),
           isDense: true,
@@ -193,7 +193,7 @@ class _ClientCard extends StatelessWidget {
                   client.companyName.length >= 2
                       ? client.companyName.substring(0, 2).toUpperCase()
                       : client.companyName.toUpperCase(),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
                     color: AppColors.primary,

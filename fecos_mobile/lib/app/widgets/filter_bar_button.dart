@@ -50,7 +50,7 @@ class FilterBarButton extends StatelessWidget {
                     borderRadius: BorderRadius.circular(9),
                   ),
                   child: Text('$activeCount',
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
                           color: AppColors.primary)),

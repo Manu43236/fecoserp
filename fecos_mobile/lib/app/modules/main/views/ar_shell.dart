@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:fecos_mobile/app/theme/app_theme.dart';
+import 'package:fecos_mobile/app/widgets/brand_mark.dart';
 import 'package:fecos_mobile/app/modules/auth/controllers/auth_controller.dart';
 import 'package:fecos_mobile/app/modules/home/controllers/home_controller.dart';
 import 'package:fecos_mobile/app/modules/home/views/home_view.dart';
@@ -156,6 +157,8 @@ class _ArDrawer extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  const BrandMark(color: Colors.white, height: 26),
+                  const SizedBox(height: 16),
                   Container(
                     width: 50,
                     height: 50,

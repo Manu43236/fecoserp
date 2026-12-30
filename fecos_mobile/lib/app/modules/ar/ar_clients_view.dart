@@ -56,7 +56,7 @@ class _ArClientsViewState extends State<ArClientsView> {
           final clients = _applySearch(allClients);
 
           return NestedScrollView(
-            headerSliverBuilder: (_, __) => [
+            headerSliverBuilder: (_, _) => [
               SliverAppBar(
                 pinned: true,
                 backgroundColor: AppColors.dark,
@@ -185,7 +185,7 @@ class _ClientCard extends StatelessWidget {
               child: Center(
                 child: Text(
                   initials,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                     color: AppColors.primary,

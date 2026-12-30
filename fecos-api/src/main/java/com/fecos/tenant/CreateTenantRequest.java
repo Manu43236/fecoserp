@@ -18,9 +18,17 @@ public class CreateTenantRequest {
     private String contactPhone;
     private String contactEmail;
 
+    @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "Colour must be a 6-digit hex like #1E3A8A")
     private String primaryColor;
+
+    @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "Colour must be a 6-digit hex like #1E3A8A")
     private String darkColor;
+
+    @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "Colour must be a 6-digit hex like #1E3A8A")
     private String accentColor;
+
+    @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "Colour must be a 6-digit hex like #1E3A8A")
+    private String backgroundColor;
 
     private String plan;
 

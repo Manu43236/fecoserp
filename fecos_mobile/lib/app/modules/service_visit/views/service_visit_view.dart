@@ -409,7 +409,7 @@ void showOverdueVisitsSheet(BuildContext context, ServiceVisitController ctrl) {
       maxChildSize: 0.95,
       expand: false,
       builder: (_, scrollController) => Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
@@ -822,7 +822,7 @@ class _HistoryTabState extends State<_HistoryTab>
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
-                    borderSide: const BorderSide(
+                    borderSide: BorderSide(
                       color: AppColors.primary,
                       width: 1.5,
                     ),
@@ -1035,7 +1035,7 @@ class _VisitCard extends StatelessWidget {
                   color: Colors.white.withValues(alpha: 0.7),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Center(
+                child: Center(
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -1311,7 +1311,7 @@ class _VisitCard extends StatelessWidget {
                     color: AppColors.primary.withValues(alpha: 0.1),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.play_circle_rounded,
                     color: AppColors.primary,
                     size: 32,
@@ -1507,7 +1507,7 @@ class _VisitDetailViewState extends State<_VisitDetailView> {
                   children: [
                     Text(
                       lease,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 13,
                         color: AppColors.primary,
@@ -2053,12 +2053,12 @@ class _LoadMoreButton extends StatelessWidget {
         child: OutlinedButton(
           onPressed: onPressed,
           style: OutlinedButton.styleFrom(
-            side: const BorderSide(color: AppColors.primary),
+            side: BorderSide(color: AppColors.primary),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          child: const Text(
+          child: Text(
             'Load more',
             style: TextStyle(color: AppColors.primary),
           ),

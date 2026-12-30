@@ -305,7 +305,7 @@ class _AvailableCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.warehouse_rounded, size: 16, color: AppColors.primary),
+                  Icon(Icons.warehouse_rounded, size: 16, color: AppColors.primary),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
@@ -394,7 +394,7 @@ class _PreviewSheet extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: Row(
               children: [
-                const Icon(Icons.warehouse_rounded, size: 18, color: AppColors.primary),
+                Icon(Icons.warehouse_rounded, size: 18, color: AppColors.primary),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -543,7 +543,7 @@ class _FilterButton extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.all(3),
                   constraints: const BoxConstraints(minWidth: 15, minHeight: 15),
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                       color: AppColors.primary, shape: BoxShape.circle),
                   child: Text('$count',
                       textAlign: TextAlign.center,
@@ -804,7 +804,7 @@ class _SearchPickerSheetState extends State<_SearchPickerSheet> {
                       style: const TextStyle(
                           fontSize: 14, color: AppColors.textSecondary)),
                   trailing: widget.current == null
-                      ? const Icon(Icons.check_rounded,
+                      ? Icon(Icons.check_rounded,
                           size: 18, color: AppColors.primary)
                       : null,
                   onTap: () => Navigator.of(context).pop(''),
@@ -814,7 +814,7 @@ class _SearchPickerSheetState extends State<_SearchPickerSheet> {
                           style: const TextStyle(
                               fontSize: 14, color: AppColors.textPrimary)),
                       trailing: o == widget.current
-                          ? const Icon(Icons.check_rounded,
+                          ? Icon(Icons.check_rounded,
                               size: 18, color: AppColors.primary)
                           : null,
                       onTap: () => Navigator.of(context).pop(o),

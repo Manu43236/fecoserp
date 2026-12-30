@@ -24,7 +24,7 @@ class FecosCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             border: Border(
               left: accentLeft
-                  ? const BorderSide(color: AppColors.primary, width: 4)
+                  ? BorderSide(color: AppColors.primary, width: 4)
                   : const BorderSide(color: AppColors.border),
               top: const BorderSide(color: AppColors.border),
               right: const BorderSide(color: AppColors.border),

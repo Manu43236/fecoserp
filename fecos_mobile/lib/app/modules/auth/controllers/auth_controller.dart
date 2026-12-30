@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:get/get.dart';
 import 'package:fecos_mobile/app/data/services/dio_service.dart';
 import 'package:fecos_mobile/app/data/services/storage_service.dart';
+import 'package:fecos_mobile/app/data/services/branding_service.dart';
 import 'package:fecos_mobile/app/data/models/user_model.dart';
 import 'package:fecos_mobile/app/routes/app_pages.dart';
 import 'package:fecos_mobile/app/widgets/fecos_snackbar.dart';
@@ -11,6 +12,7 @@ import 'package:fecos_mobile/app/widgets/fecos_snackbar.dart';
 class AuthController extends GetxController {
   final _dio = Get.find<DioService>().dio;
   final _storage = Get.find<StorageService>();
+  final _branding = Get.find<BrandingController>();
 
   final user = Rxn<UserModel>();
   final isLoading = false.obs;
@@ -77,6 +79,8 @@ class AuthController extends GetxController {
       await _storage.setToken(token);
       await _storage.setUser(jsonEncode(data));
       user.value = u;
+      // Apply tenant branding now that the session is confirmed (cache-first, then server).
+      await _branding.applyForSession(u.tenantId);
       Get.offAllNamed(Routes.main);
     } on DioException catch (e) {
       final msg = switch (e.response?.statusCode) {
@@ -98,6 +102,8 @@ class AuthController extends GetxController {
   }
 
   Future<void> logout() async {
+    // Revert to FECOS immediately, then wipe storage (clears the branding cache too).
+    _branding.resetToFecos();
     await _storage.clearAll();
     Get.offAllNamed(Routes.login);
   }
