@@ -1800,17 +1800,17 @@ class _StHeroAppBar extends StatelessWidget {
   Widget build(BuildContext context) => SliverAppBar(
         pinned: true,
         floating: false,
-        backgroundColor: AppColors.surface,
+        backgroundColor: AppColors.primary,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shadowColor: Colors.transparent,
         automaticallyImplyLeading: false,
         leadingWidth: 160,
-        leading: const Padding(
-          padding: EdgeInsets.only(left: 16),
+        leading: Padding(
+          padding: const EdgeInsets.only(left: 16),
           child: Align(
             alignment: Alignment.centerLeft,
-            child: BrandMark(color: AppColors.textPrimary),
+            child: BrandMark(color: AppColors.onPrimary),
           ),
         ),
         toolbarHeight: 60,
@@ -1820,16 +1820,16 @@ class _StHeroAppBar extends StatelessWidget {
           children: [
             Text(
               'Hello, $firstName',
-              style: const TextStyle(
-                color: AppColors.textPrimary,
+              style: TextStyle(
+                color: AppColors.onPrimary,
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
               ),
             ),
             Text(
               _todayLabel,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
+              style: TextStyle(
+                color: AppColors.onPrimary.withValues(alpha: 0.72),
                 fontSize: 12,
                 fontWeight: FontWeight.w400,
               ),
@@ -1843,9 +1843,7 @@ class _StHeroAppBar extends StatelessWidget {
               margin: const EdgeInsets.only(right: 16),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
-                color: online
-                    ? AppColors.success.withValues(alpha: 0.12)
-                    : AppColors.danger.withValues(alpha: 0.12),
+                color: AppColors.onPrimary.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Row(
@@ -1859,7 +1857,7 @@ class _StHeroAppBar extends StatelessWidget {
                     online ? 'Online' : 'Offline',
                     style: TextStyle(
                       fontSize: 11,
-                      color: online ? AppColors.success : AppColors.danger,
+                      color: AppColors.onPrimary,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -1984,7 +1982,7 @@ class _GreetingAppBar extends StatelessWidget {
   Widget build(BuildContext context) => SliverAppBar(
         expandedHeight: 90,
         pinned: true,
-        backgroundColor: AppColors.dark,
+        backgroundColor: AppColors.primary,
         automaticallyImplyLeading: false,
         leading: Get.isRegistered<ArShellController>()
             ? IconButton(

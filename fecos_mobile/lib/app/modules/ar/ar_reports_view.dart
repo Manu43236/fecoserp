@@ -69,7 +69,7 @@ class _ArReportsViewState extends State<ArReportsView>
         headerSliverBuilder: (_, __) => [
           SliverAppBar(
             pinned: true,
-            backgroundColor: AppColors.dark,
+            backgroundColor: AppColors.primary,
             leading: IconButton(
               icon: const Icon(Icons.menu, color: Colors.white),
               onPressed: () => Get.find<ArShellController>().openDrawer(),

@@ -39,6 +39,32 @@ void main() {
       expect(b.displayName, 'FECOS');
     });
 
+    test('valid-but-too-light primary/dark fall back to FECOS (readability)', () {
+      // A near-white primary/dark would make white app-bar text and on-white
+      // content unreadable, so the "ink" channels revert to the FECOS default.
+      final b = BrandingModel.fromJson({
+        'companyName': 'Glarey Co',
+        'primaryColor': '#FFFFFF',
+        'darkColor': '#F2F2F2',
+        'accentColor': '#FFEE00', // accent may stay light
+        'backgroundColor': '#FFFFFF', // background may stay light
+      });
+      expect(b.primary, BrandingModel.fecos.primary);
+      expect(b.dark, BrandingModel.fecos.dark);
+      expect(b.accent, const Color(0xFFFFEE00));
+      expect(b.background, const Color(0xFFFFFFFF));
+    });
+
+    test('a dark-enough tenant primary is kept', () {
+      final b = BrandingModel.fromJson({
+        'companyName': 'Acme',
+        'primaryColor': '#751903',
+        'darkColor': '#3F0C00',
+      });
+      expect(b.primary, const Color(0xFF751903));
+      expect(b.dark, const Color(0xFF3F0C00));
+    });
+
     test('non-http(s) or oversized logo URL becomes null', () {
       expect(BrandingModel.fromJson({'companyName': 'X', 'logoUrl': 'ftp://a/b'}).logoUrl, isNull);
       expect(BrandingModel.fromJson({'companyName': 'X', 'logoUrl': 'notaurl'}).logoUrl, isNull);
@@ -65,6 +91,21 @@ void main() {
     test('onColor is white on dark brand and black on light background', () {
       expect(AppColors.onColor(const Color(0xFF0C2347)), Colors.white);
       expect(AppColors.onColor(const Color(0xFFF4F7FC)), Colors.black);
+    });
+
+    test('app bar is branded primary with a readable foreground', () {
+      const tenant = BrandColors(
+        primary: Color(0xFF771100),
+        dark: Color(0xFF330700),
+        accent: Color(0xFFEE8866),
+        surface: Color(0xFFFFF8F5),
+      );
+      AppColors.applyBrand(tenant);
+      final bar = AppTheme.light.appBarTheme;
+      expect(bar.backgroundColor, AppColors.primary);
+      expect(bar.foregroundColor, AppColors.onPrimary);
+      expect(bar.foregroundColor, Colors.white); // dark primary → white text
+      AppColors.resetBrand();
     });
   });
 

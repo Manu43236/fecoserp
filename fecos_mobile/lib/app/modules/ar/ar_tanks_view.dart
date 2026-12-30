@@ -65,7 +65,7 @@ class _ArTanksViewState extends State<ArTanksView> {
             headerSliverBuilder: (_, __) => [
               SliverAppBar(
                 pinned: true,
-                backgroundColor: AppColors.dark,
+                backgroundColor: AppColors.primary,
                 leading: IconButton(
                   icon: const Icon(Icons.menu, color: Colors.white),
                   onPressed: () => Get.find<ArShellController>().openDrawer(),
@@ -77,7 +77,7 @@ class _ArTanksViewState extends State<ArTanksView> {
                 bottom: PreferredSize(
                   preferredSize: const Size.fromHeight(102),
                   child: Container(
-                    color: AppColors.dark,
+                    color: AppColors.primary,
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                     child: Column(
                       children: [

@@ -49,11 +49,22 @@ class BrandingModel {
     return BrandingModel(
       displayName: (name == null || name.isEmpty) ? _fecosName : name,
       logoUrl: _sanitizeUrl(json['logoUrl'] as String?),
-      primary: _parseColor(json['primaryColor'] as String?, fecos.primary),
-      dark: _parseColor(json['darkColor'] as String?, fecos.dark),
+      // primary/dark are "ink": they fill the app bar (white/black text sits on
+      // them) AND they colour icons/text on white cards. A too-light value breaks
+      // both, so anything lighter than mid-grey falls back to the FECOS default.
+      primary: _ink(json['primaryColor'] as String?, fecos.primary),
+      dark: _ink(json['darkColor'] as String?, fecos.dark),
+      // accent/background are allowed to be light.
       accent: _parseColor(json['accentColor'] as String?, fecos.accent),
       background: _parseColor(json['backgroundColor'] as String?, fecos.background),
     );
+  }
+
+  /// An "ink" brand colour, guaranteed dark enough to stay readable as both a
+  /// fill (under white text) and as content on a white card.
+  static Color _ink(String? hex, Color fallback) {
+    final c = _parseColor(hex, fallback);
+    return c.computeLuminance() > 0.5 ? fallback : c;
   }
 
   /// Round-trips through the same sanitising parse used for the live response,

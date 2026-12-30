@@ -229,7 +229,7 @@ class _StopDetailViewState extends State<StopDetailView> {
     return Scaffold(
       backgroundColor: AppColors.surface,
       appBar: AppBar(
-        backgroundColor: AppColors.dark,
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         title: Text(
           'Stop ${_stop.sequenceOrder} — ${_stop.wellName ?? 'Well'}',

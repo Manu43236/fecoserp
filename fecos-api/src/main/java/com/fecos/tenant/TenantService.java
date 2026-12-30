@@ -108,6 +108,27 @@ public class TenantService {
         return TenantResponse.from(tenantRepository.save(tenant));
     }
 
+    /**
+     * Tenant-admin self-service branding update. The tenant id MUST come from the
+     * authenticated caller's identity (never from the request body) — callers can
+     * only ever edit their own tenant, so cross-tenant edits are impossible here.
+     * Only the company name and the four brand colours are mutated; subdomain,
+     * plan and ownership are untouched.
+     */
+    @Transactional
+    public TenantEntity updateBranding(UUID tenantId, UpdateBrandingRequest req) {
+        TenantEntity tenant = tenantRepository.findByIdAndIsDeletedFalse(tenantId)
+                .orElseThrow(() -> new EntityNotFoundException("Tenant not found"));
+
+        tenant.setCompanyName(req.getCompanyName().trim());
+        if (req.getPrimaryColor() != null) tenant.setPrimaryColor(req.getPrimaryColor());
+        if (req.getDarkColor() != null) tenant.setDarkColor(req.getDarkColor());
+        if (req.getAccentColor() != null) tenant.setAccentColor(req.getAccentColor());
+        if (req.getBackgroundColor() != null) tenant.setBackgroundColor(req.getBackgroundColor());
+
+        return tenantRepository.save(tenant);
+    }
+
     @Transactional
     public void deactivate(UUID id) {
         TenantEntity tenant = tenantRepository.findByIdAndIsDeletedFalse(id)

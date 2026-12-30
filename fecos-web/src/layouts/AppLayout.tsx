@@ -5,7 +5,7 @@ import {
   Building2, Wrench, BarChart3,
   FlaskConical, ClipboardList, TestTube, CheckCircle2,
   Briefcase, LogOut, Drill, Settings2, Cylinder, Car, Menu,
-  ChevronDown, Warehouse,
+  ChevronDown, Warehouse, Palette,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
@@ -69,6 +69,7 @@ const groupedNavByRole: Partial<Record<string, NavEntry[]>> = {
       { label: 'Users',    path: '/users',    icon: Users     },
       { label: 'Vehicles', path: '/vehicles', icon: Car       },
       { label: 'Masters',  path: '/masters',  icon: Settings2 },
+      { label: 'Settings', path: '/settings', icon: Palette   },
     ]},
     { kind: 'item',  label: 'Reports', path: '/reports', icon: BarChart3 },
   ],

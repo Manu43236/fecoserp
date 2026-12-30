@@ -274,7 +274,7 @@ class _MyRoutesViewState extends State<MyRoutesView> {
       return Scaffold(
         backgroundColor: AppColors.surface,
         appBar: AppBar(
-          backgroundColor: AppColors.dark,
+          backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
           title: const Text(
             'Filtered Routes',
@@ -296,7 +296,7 @@ class _MyRoutesViewState extends State<MyRoutesView> {
       child: Scaffold(
         backgroundColor: AppColors.surface,
         appBar: AppBar(
-          backgroundColor: AppColors.dark,
+          backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
           title: const Text(
             'Routes',

@@ -18,7 +18,7 @@ class ArLabView extends GetView<ArLabController> {
           headerSliverBuilder: (context, innerBoxIsScrolled) => [
             SliverAppBar(
               pinned: true,
-              backgroundColor: AppColors.dark,
+              backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
               leading: IconButton(
                 icon: const Icon(Icons.menu, color: Colors.white),

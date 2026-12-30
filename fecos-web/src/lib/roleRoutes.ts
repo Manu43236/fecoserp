@@ -35,6 +35,7 @@ export const routeAccess: Record<string, Role[]> = {
   '/vehicles':      ['ADMIN'],
   '/users':         ['ADMIN'],
   '/masters':       ['ADMIN'],
+  '/settings':      ['ADMIN'],
   '/rep/portfolio': ['ADMIN', 'ACCOUNT_REP'],
   '/rep/approvals': ['ADMIN', 'MANAGER', 'ACCOUNT_REP'],
 }

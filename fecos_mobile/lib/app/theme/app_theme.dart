@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// The four brandable colours. Everything else (neutrals, status colours) is
 /// brand-agnostic so a tenant can never make the app unreadable.
@@ -39,6 +40,9 @@ abstract final class AppColors {
   static Color get accent => _brand.accent;
   static Color get surface => _brand.surface;
 
+  // Readable foreground for content sitting ON the brand app bar / primary fill.
+  static Color get onPrimary => onColor(primary);
+
   // Neutral / semantic (fixed — kept readable regardless of tenant brand)
   static const surfaceCard = Color(0xFFFFFFFF);
   static const border = Color(0xFFE2E8F0);
@@ -70,13 +74,21 @@ abstract final class AppTheme {
           onError: Colors.white,
         ),
         scaffoldBackgroundColor: AppColors.surface,
+        // One branded app bar for every post-login screen: tenant primary with a
+        // luminance-picked foreground so title/back/action icons stay readable even
+        // if a tenant chooses a light primary. Status-bar icons flip to match.
         appBarTheme: AppBarTheme(
-          backgroundColor: AppColors.dark,
-          foregroundColor: AppColors.onColor(AppColors.dark),
+          backgroundColor: AppColors.primary,
+          foregroundColor: AppColors.onPrimary,
+          iconTheme: IconThemeData(color: AppColors.onPrimary),
+          actionsIconTheme: IconThemeData(color: AppColors.onPrimary),
           elevation: 0,
           centerTitle: false,
+          systemOverlayStyle: AppColors.primary.computeLuminance() > 0.5
+              ? SystemUiOverlayStyle.dark
+              : SystemUiOverlayStyle.light,
           titleTextStyle: TextStyle(
-            color: AppColors.onColor(AppColors.dark),
+            color: AppColors.onPrimary,
             fontSize: 18,
             fontWeight: FontWeight.w600,
           ),

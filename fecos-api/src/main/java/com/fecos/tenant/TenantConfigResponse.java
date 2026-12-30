@@ -7,6 +7,7 @@ import lombok.Getter;
 @Builder
 public class TenantConfigResponse {
     private String companyName;
+    private String subdomain;
     private String logoUrl;
     private String faviconUrl;
     private String primaryColor;

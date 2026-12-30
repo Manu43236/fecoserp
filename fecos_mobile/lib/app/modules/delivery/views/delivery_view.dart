@@ -25,7 +25,7 @@ class DeliveryView extends GetView<DeliveryController> {
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: AppColors.surface,
         appBar: AppBar(
-          backgroundColor: AppColors.dark,
+          backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
           title: const Text('Delivery Route',
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),

@@ -22,6 +22,7 @@ import { ClientsPage } from '@/pages/tenant/ClientsPage'
 import { LeasesPage } from '@/pages/tenant/LeasesPage'
 import { WellsPage } from '@/pages/tenant/WellsPage'
 import MastersPage from '@/pages/tenant/MastersPage'
+import SettingsPage from '@/pages/tenant/SettingsPage'
 import InventoryPage from '@/pages/tenant/InventoryPage'
 import PlansPage from '@/pages/tenant/PlansPage'
 import RoutesPage from '@/pages/tenant/RoutesPage'
@@ -185,6 +186,7 @@ function TenantRoutes() {
             <Route path="/vehicles"         element={<VehiclesPage />} />
             <Route path="/users"            element={<UsersPage />} />
             <Route path="/masters"          element={<MastersPage />} />
+            <Route path="/settings"         element={<SettingsPage />} />
             <Route path="/rep/portfolio"    element={<PortfolioPage />} />
             <Route path="/rep/approvals"    element={<ApprovalsPage />} />
            </Route>

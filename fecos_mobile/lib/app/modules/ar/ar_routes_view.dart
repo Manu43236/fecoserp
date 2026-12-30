@@ -64,7 +64,7 @@ class _ArRoutesViewState extends State<ArRoutesView> {
         headerSliverBuilder: (_, __) => [
           SliverAppBar(
             pinned: true,
-            backgroundColor: AppColors.dark,
+            backgroundColor: AppColors.primary,
             leading: IconButton(
               icon: const Icon(Icons.menu, color: Colors.white),
               onPressed: () => Get.find<ArShellController>().openDrawer(),
@@ -76,7 +76,7 @@ class _ArRoutesViewState extends State<ArRoutesView> {
             bottom: PreferredSize(
               preferredSize: const Size.fromHeight(52),
               child: Container(
-                color: AppColors.dark,
+                color: AppColors.primary,
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                 child: Row(
                   children: _filters.map((f) {

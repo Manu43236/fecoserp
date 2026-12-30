@@ -2,11 +2,16 @@ package com.fecos.tenant;
 
 import com.fecos.common.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -31,8 +36,33 @@ public class TenantController {
         TenantEntity tenant = tenantService.resolveForConfig(authenticatedUserId(), subdomain);
         if (tenant == null) tenant = tenantService.findBySubdomain("endura");
 
-        TenantConfigResponse config = TenantConfigResponse.builder()
+        return ResponseEntity.ok(ApiResponse.ok(toConfig(tenant)));
+    }
+
+    /**
+     * Tenant-admin self-service branding update. ADMIN-only (enforced server-side,
+     * not just in the UI). The tenant is resolved from the authenticated JWT identity
+     * — the client never supplies a tenant/subdomain/domain, so cross-tenant edits and
+     * identity changes are impossible; any such keys in the body are ignored. Returns
+     * the refreshed config so web/mobile can re-theme immediately.
+     */
+    @PutMapping("/branding")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<TenantConfigResponse>> updateBranding(
+            @Valid @RequestBody UpdateBrandingRequest req) {
+        UUID userId = authenticatedUserId();
+        TenantEntity tenant = tenantService.resolveForConfig(userId, null);
+        if (tenant == null) {
+            throw new InsufficientAuthenticationException("No tenant for authenticated user");
+        }
+        TenantEntity saved = tenantService.updateBranding(tenant.getId(), req);
+        return ResponseEntity.ok(ApiResponse.ok(toConfig(saved)));
+    }
+
+    private TenantConfigResponse toConfig(TenantEntity tenant) {
+        return TenantConfigResponse.builder()
                 .companyName(tenant.getCompanyName())
+                .subdomain(tenant.getSubdomain())
                 .logoUrl(Branding.logoUrl(tenant.getLogoUrl()))
                 .faviconUrl(tenant.getFaviconUrl())
                 .primaryColor(Branding.color(tenant.getPrimaryColor(), Branding.FECOS_PRIMARY))
@@ -42,8 +72,6 @@ public class TenantController {
                 .plan(tenant.getPlan().name())
                 .timezone(tenant.getTimezone() != null ? tenant.getTimezone() : "America/Chicago")
                 .build();
-
-        return ResponseEntity.ok(ApiResponse.ok(config));
     }
 
     /** User id from the JWT (SecurityContext subject), or null when unauthenticated. */

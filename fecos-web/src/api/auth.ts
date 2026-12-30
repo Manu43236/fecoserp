@@ -20,6 +20,14 @@ export interface LoginResponse {
   accentColor: string | null
 }
 
+export interface UpdateBrandingRequest {
+  companyName: string
+  primaryColor: string
+  darkColor: string
+  accentColor: string
+  backgroundColor: string
+}
+
 export const authApi = {
   login: (data: LoginRequest) =>
     api.post<ApiResponse<LoginResponse>>('/api/v1/auth/login', data),
@@ -29,4 +37,9 @@ export const authApi = {
 
   tenantConfig: () =>
     api.get<ApiResponse<TenantConfig>>('/api/v1/tenant/config'),
+
+  // Tenant-admin self-service branding. The server resolves the tenant from the
+  // JWT — the client never sends a tenant/subdomain/domain.
+  updateBranding: (data: UpdateBrandingRequest) =>
+    api.put<ApiResponse<TenantConfig>>('/api/v1/tenant/branding', data),
 }

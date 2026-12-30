@@ -21,7 +21,7 @@ class ArPortfolioView extends GetView<ArPortfolioController> {
           slivers: [
             SliverAppBar(
               pinned: true,
-              backgroundColor: AppColors.dark,
+              backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
               leading: IconButton(
                 icon: const Icon(Icons.menu, color: Colors.white),
