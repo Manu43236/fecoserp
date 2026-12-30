@@ -84,6 +84,13 @@ abstract final class AppColors {
   /// accent text/icons on a dark app bar/sidebar never become unreadable.
   static Color onDarkFor(Color accent, Color dark) =>
       contrastRatio(accent, dark) >= 4.5 ? accent : onColor(dark);
+
+  /// True when [fg] clears WCAG AA (4.5:1) on BOTH [a] and [b] — used to decide
+  /// whether the accent can safely sit on a two-stop gradient (e.g. the home
+  /// header dark→primary gradient). If not, the caller should fall back to a
+  /// solid dark surface with [onDark].
+  static bool readsOnBoth(Color fg, Color a, Color b) =>
+      contrastRatio(fg, a) >= 4.5 && contrastRatio(fg, b) >= 4.5;
 }
 
 abstract final class AppTheme {

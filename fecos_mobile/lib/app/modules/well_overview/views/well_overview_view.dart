@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:fecos_mobile/app/widgets/fecos_shimmer.dart';
+import 'package:fecos_mobile/app/theme/app_theme.dart';
 import '../controllers/well_overview_controller.dart';
 
-const _primary = Color(0xFF751903);
+Color get _primary => AppColors.primary;
 
 class WellOverviewView extends GetView<WellOverviewController> {
   const WellOverviewView({super.key});
@@ -11,7 +12,7 @@ class WellOverviewView extends GetView<WellOverviewController> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
+      backgroundColor: AppColors.surface,
       appBar: AppBar(
         title: Text(controller.stop.wellName),
         backgroundColor: _primary,
@@ -19,7 +20,7 @@ class WellOverviewView extends GetView<WellOverviewController> {
         elevation: 0,
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: Icon(Icons.refresh),
             onPressed: controller.reload,
           ),
         ],
@@ -33,7 +34,7 @@ class WellOverviewView extends GetView<WellOverviewController> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.error_outline,
+                Icon(Icons.error_outline,
                     size: 48, color: Colors.red),
                 const SizedBox(height: 12),
                 Text(controller.errorMsg.value!,
@@ -112,7 +113,7 @@ class _WellHeader extends StatelessWidget {
             child: Center(
               child: Text(
                 '${stop.sequence}',
-                style: const TextStyle(
+                style: TextStyle(
                   color: _primary,
                   fontWeight: FontWeight.bold,
                   fontSize: 20,
@@ -126,7 +127,7 @@ class _WellHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(stop.wellName,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontWeight: FontWeight.w700, fontSize: 16)),
                 const SizedBox(height: 2),
                 Text(stop.leaseName,
@@ -195,7 +196,7 @@ class _LineCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(line.productName,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontWeight: FontWeight.w600, fontSize: 14)),
                 ),
                 if (line.schedule != null)
@@ -218,7 +219,7 @@ class _LineCard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.propane_tank,
+                    Icon(Icons.propane_tank,
                         size: 16, color: _primary),
                     const SizedBox(width: 6),
                     Expanded(
@@ -228,7 +229,7 @@ class _LineCard extends StatelessWidget {
                           Row(
                             children: [
                               Text(line.tankLabel,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontWeight: FontWeight.w600,
                                       fontSize: 13)),
                               if (line.capacityGallons != null) ...[
@@ -408,7 +409,7 @@ Widget _sectionLabel(String text) => Padding(
       padding: const EdgeInsets.only(bottom: 8, left: 2),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontWeight: FontWeight.w700,
           fontSize: 11,
           color: Colors.grey,

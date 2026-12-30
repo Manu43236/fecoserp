@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fecos_mobile/app/theme/app_theme.dart';
 import 'package:get/get.dart';
 import 'package:fecos_mobile/app/core/state/async_state.dart';
 import '../controllers/service_report_controller.dart';
@@ -6,7 +7,7 @@ import '../controllers/service_report_controller.dart';
 class ServiceReportView extends GetView<ServiceReportController> {
   const ServiceReportView({super.key});
 
-  static const _primary = Color(0xFF751903);
+  static Color get _primary => AppColors.primary;
 
   @override
   Widget build(BuildContext context) {
@@ -39,10 +40,10 @@ class ServiceReportView extends GetView<ServiceReportController> {
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
                   onPressed: controller.addChemical,
-                  icon: const Icon(Icons.add, color: _primary),
-                  label: const Text('Add Chemical', style: TextStyle(color: _primary)),
+                  icon: Icon(Icons.add, color: _primary),
+                  label: Text('Add Chemical', style: TextStyle(color: _primary)),
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: _primary),
+                    side: BorderSide(color: _primary),
                     minimumSize: const Size.fromHeight(44),
                   ),
                 ),
@@ -73,7 +74,7 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
         title,
-        style: const TextStyle(
+        style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
             color: Color(0xFF751903),
@@ -220,9 +221,9 @@ class _ChemicalCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text('Chemical ${index + 1}',
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
               IconButton(
-                icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                icon: Icon(Icons.delete_outline, color: Colors.red, size: 20),
                 onPressed: () => controller.removeChemical(index),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
@@ -316,7 +317,7 @@ class _CheckItem extends StatelessWidget {
               size: 22,
             ),
             const SizedBox(width: 6),
-            Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+            Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
           ],
         ),
       );

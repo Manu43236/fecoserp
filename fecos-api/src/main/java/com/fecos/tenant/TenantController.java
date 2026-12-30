@@ -1,21 +1,26 @@
 package com.fecos.tenant;
 
 import com.fecos.common.ApiResponse;
+import com.fecos.upload.S3UploadService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.util.Map;
 import java.util.UUID;
 
@@ -25,6 +30,7 @@ import java.util.UUID;
 public class TenantController {
 
     private final TenantService tenantService;
+    private final S3UploadService s3;
 
     @GetMapping("/config")
     public ResponseEntity<ApiResponse<TenantConfigResponse>> getConfig(HttpServletRequest request) {
@@ -50,13 +56,43 @@ public class TenantController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<TenantConfigResponse>> updateBranding(
             @Valid @RequestBody UpdateBrandingRequest req) {
-        UUID userId = authenticatedUserId();
-        TenantEntity tenant = tenantService.resolveForConfig(userId, null);
+        TenantEntity saved = tenantService.updateBranding(currentTenant().getId(), req);
+        return ResponseEntity.ok(ApiResponse.ok(toConfig(saved)));
+    }
+
+    /**
+     * Full editable tenant settings for the Admin screen. ADMIN-only and resolved
+     * from the JWT, so it never exposes another tenant's contact details (unlike the
+     * public /config endpoint, which carries no contact info).
+     */
+    @GetMapping("/settings")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<TenantSettingsResponse>> getSettings() {
+        return ResponseEntity.ok(ApiResponse.ok(TenantSettingsResponse.from(currentTenant())));
+    }
+
+    /**
+     * Tenant-admin logo upload/change. Reuses the same S3 storage the Super Admin
+     * flow uses, but the tenant is the caller's own (from the JWT) — never a path id —
+     * so a tenant can only change its own logo.
+     */
+    @PostMapping(value = "/logo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Map<String, String>>> uploadLogo(
+            @RequestParam("file") MultipartFile file) throws IOException {
+        TenantEntity tenant = currentTenant();
+        String url = s3.upload(tenant.getCompanyName(), "tenant-logos", file);
+        tenantService.updateLogoUrl(tenant.getId(), url);
+        return ResponseEntity.ok(ApiResponse.ok(Map.of("url", url)));
+    }
+
+    /** The authenticated caller's own tenant, or 401 if none. */
+    private TenantEntity currentTenant() {
+        TenantEntity tenant = tenantService.resolveForConfig(authenticatedUserId(), null);
         if (tenant == null) {
             throw new InsufficientAuthenticationException("No tenant for authenticated user");
         }
-        TenantEntity saved = tenantService.updateBranding(tenant.getId(), req);
-        return ResponseEntity.ok(ApiResponse.ok(toConfig(saved)));
+        return tenant;
     }
 
     private TenantConfigResponse toConfig(TenantEntity tenant) {

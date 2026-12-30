@@ -3,9 +3,10 @@ import 'package:get/get.dart';
 import 'package:signature/signature.dart';
 import 'package:fecos_mobile/app/widgets/fecos_shimmer.dart';
 import 'package:fecos_mobile/app/modules/service_visit/controllers/service_visit_controller.dart';
+import 'package:fecos_mobile/app/theme/app_theme.dart';
 import '../controllers/well_stop_controller.dart';
 
-const _primary = Color(0xFF751903);
+Color get _primary => AppColors.primary;
 
 class WellStopView extends GetView<WellStopController> {
   const WellStopView({super.key});
@@ -13,7 +14,7 @@ class WellStopView extends GetView<WellStopController> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
+      backgroundColor: AppColors.surface,
       appBar: AppBar(
         title: Text(controller.stop.wellName),
         backgroundColor: _primary,
@@ -113,7 +114,7 @@ class _StopHeader extends StatelessWidget {
             backgroundColor: _primary.withValues(alpha: 0.1),
             child: Text(
               '${stop.sequence}',
-              style: const TextStyle(
+              style: TextStyle(
                   color: _primary,
                   fontWeight: FontWeight.bold,
                   fontSize: 16),
@@ -125,7 +126,7 @@ class _StopHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(stop.wellName,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontWeight: FontWeight.w700, fontSize: 16)),
                 const SizedBox(height: 2),
                 Text(stop.leaseName,
@@ -189,7 +190,7 @@ class _TreatmentLineCard extends StatelessWidget {
                   controller: line.lineNotes,
                   decoration: _inputDec('Notes (optional)'),
                   maxLines: 2,
-                  style: const TextStyle(fontSize: 13),
+                  style: TextStyle(fontSize: 13),
                 ),
               ],
             ),
@@ -239,7 +240,7 @@ class _LineHeader extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(line.productName,
-                style: const TextStyle(
+                style: TextStyle(
                     fontWeight: FontWeight.w600, fontSize: 14)),
           ),
           Text('Rec: ${line.recRate.toStringAsFixed(1)} gal/day',
@@ -290,10 +291,10 @@ class _TankCheckSection extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Icon(Icons.propane_tank, size: 16, color: _primary),
+            Icon(Icons.propane_tank, size: 16, color: _primary),
             const SizedBox(width: 6),
             Text(tankLabel,
-                style: const TextStyle(
+                style: TextStyle(
                     fontWeight: FontWeight.w600, fontSize: 13)),
             if (capacityLabel.isNotEmpty) ...[
               const SizedBox(width: 6),
@@ -397,7 +398,7 @@ class _TankLevelFieldState extends State<_TankLevelField> {
           borderSide: BorderSide(color: _borderColor, width: 1.5),
         ),
       ),
-      style: const TextStyle(fontSize: 13),
+      style: TextStyle(fontSize: 13),
       onChanged: _onLevelChanged,
     );
   }
@@ -417,7 +418,7 @@ class _CiSection extends StatelessWidget {
         // Pump info row
         Row(
           children: [
-            const Icon(Icons.settings, size: 14, color: Colors.grey),
+            Icon(Icons.settings, size: 14, color: Colors.grey),
             const SizedBox(width: 4),
             Text(
               line.pumpDeployed
@@ -470,7 +471,7 @@ class _CiSection extends StatelessWidget {
                     ),
                   ),
                   maxLines: 2,
-                  style: const TextStyle(fontSize: 13),
+                  style: TextStyle(fontSize: 13),
                 ),
               )),
 
@@ -529,7 +530,7 @@ class _CiSection extends StatelessWidget {
                     controller: line.deviationReason,
                     decoration: _inputDec('Reason for rate change *'),
                     maxLines: 2,
-                    style: const TextStyle(fontSize: 13),
+                    style: TextStyle(fontSize: 13),
                   ),
                 ],
               ),
@@ -591,7 +592,7 @@ class _RateRowState extends State<_RateRow> {
               const SizedBox(width: 6),
               Text(
                 '${widget.line.recRate.toStringAsFixed(1)} gal/day',
-                style: const TextStyle(
+                style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 13,
                     color: _primary),
@@ -716,7 +717,7 @@ class _SoarSection extends GetView<WellStopController> {
                   controller: controller.soarNote,
                   decoration: _inputDec('Describe the observation *'),
                   maxLines: 3,
-                  style: const TextStyle(fontSize: 13),
+                  style: TextStyle(fontSize: 13),
                 ),
               ],
             ],
@@ -755,7 +756,7 @@ class _GpsSection extends GetView<WellStopController> {
                               Text(
                                 '${controller.gpsLat.value!.toStringAsFixed(6)}, '
                                 '${controller.gpsLng.value!.toStringAsFixed(6)}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                     color: Colors.grey, fontSize: 12),
                               ),
                             ],
@@ -766,7 +767,7 @@ class _GpsSection extends GetView<WellStopController> {
               ),
               TextButton.icon(
                 onPressed: controller.refreshGps,
-                icon: const Icon(Icons.refresh, size: 16),
+                icon: Icon(Icons.refresh, size: 16),
                 label: const Text('Refresh'),
                 style: TextButton.styleFrom(foregroundColor: _primary),
               ),
@@ -793,7 +794,7 @@ class _PhotoSection extends GetView<WellStopController> {
                                 color: Colors.grey, fontSize: 13))),
                     TextButton.icon(
                       onPressed: controller.capturePhoto,
-                      icon: const Icon(Icons.camera_alt, size: 16),
+                      icon: Icon(Icons.camera_alt, size: 16),
                       label: const Text('Take Photo'),
                       style: TextButton.styleFrom(
                           foregroundColor: _primary),
@@ -858,7 +859,7 @@ class _SampleSection extends GetView<WellStopController> {
                 value: controller.selectedSampleType.value,
                 isExpanded: true,
                 decoration: _inputDec('Sample Type'),
-                style: const TextStyle(fontSize: 13, color: Colors.black87),
+                style: TextStyle(fontSize: 13, color: Colors.black87),
                 items: kSampleTypeOptions
                     .map((o) => DropdownMenuItem(
                           value: o,
@@ -881,7 +882,7 @@ class _SampleSection extends GetView<WellStopController> {
                   controller.sendToLab.value
                       ? 'Creates a lab sample on submit — label the bottle with the code shown after submitting.'
                       : 'Report-only sample (not sent to the lab).',
-                  style: const TextStyle(fontSize: 11, color: Colors.grey),
+                  style: TextStyle(fontSize: 11, color: Colors.grey),
                 ),
               )),
           const SizedBox(height: 8),
@@ -889,7 +890,7 @@ class _SampleSection extends GetView<WellStopController> {
             controller: controller.sampleNotes,
             decoration: _inputDec('Sample Notes (optional)'),
             maxLines: 2,
-            style: const TextStyle(fontSize: 13),
+            style: TextStyle(fontSize: 13),
           ),
           const SizedBox(height: 10),
           Obx(() => controller.samplePhotoFile.value == null
@@ -904,7 +905,7 @@ class _SampleSection extends GetView<WellStopController> {
                                 color: Colors.grey, fontSize: 12))),
                     TextButton.icon(
                       onPressed: controller.captureSamplePhoto,
-                      icon: const Icon(Icons.camera_alt, size: 14),
+                      icon: Icon(Icons.camera_alt, size: 14),
                       label: const Text('Photo (optional)'),
                       style: TextButton.styleFrom(
                           foregroundColor: _primary),
@@ -958,7 +959,7 @@ class _NotesSection extends GetView<WellStopController> {
         controller: controller.notes,
         decoration: _inputDec('General Notes (optional)'),
         maxLines: 3,
-        style: const TextStyle(fontSize: 13),
+        style: TextStyle(fontSize: 13),
       ),
     );
   }
@@ -975,7 +976,7 @@ class _SignatureSection extends GetView<WellStopController> {
         children: [
           Row(
             children: [
-              const Icon(Icons.draw, size: 18, color: _primary),
+              Icon(Icons.draw, size: 18, color: _primary),
               const SizedBox(width: 8),
               const Text('Operator Signature',
                   style: TextStyle(
@@ -992,7 +993,7 @@ class _SignatureSection extends GetView<WellStopController> {
           TextField(
             controller: controller.signerName,
             decoration: _inputDec('Operator Name *'),
-            style: const TextStyle(fontSize: 13),
+            style: TextStyle(fontSize: 13),
           ),
           const SizedBox(height: 10),
           Obx(() => controller.hasSigned.value
@@ -1086,7 +1087,7 @@ Future<void> _handleSubmit(
       builder: (ctx) => AlertDialog(
         shape:
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        icon: const Icon(Icons.info_outline, color: _primary, size: 30),
+        icon: Icon(Icons.info_outline, color: _primary, size: 30),
         title: const Text('No treatment program'),
         content: const Text(
           'This well has no treatment program. Submit a visit-only report '
@@ -1101,7 +1102,7 @@ Future<void> _handleSubmit(
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(
-                backgroundColor: _primary, foregroundColor: Colors.white),
+                backgroundColor: _primary, foregroundColor: AppColors.onPrimary),
             child: const Text('Submit'),
           ),
         ],
@@ -1175,23 +1176,23 @@ class _ToggleRow extends StatelessWidget {
     required this.label,
     required this.value,
     required this.onChanged,
-    this.activeColor = _primary,
+    this.activeColor,
   });
   final String label;
   final bool value;
   final ValueChanged<bool> onChanged;
-  final Color activeColor;
+  final Color? activeColor;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(fontSize: 13)),
+        Text(label, style: TextStyle(fontSize: 13)),
         Switch(
             value: value,
             onChanged: onChanged,
-            activeThumbColor: activeColor),
+            activeThumbColor: activeColor ?? _primary),
       ],
     );
   }
@@ -1216,7 +1217,7 @@ class _NumberField extends StatelessWidget {
       keyboardType:
           const TextInputType.numberWithOptions(decimal: true),
       decoration: _inputDec(label).copyWith(suffixText: suffix),
-      style: const TextStyle(fontSize: 13),
+      style: TextStyle(fontSize: 13),
       onChanged: onChanged,
     );
   }
@@ -1225,7 +1226,7 @@ class _NumberField extends StatelessWidget {
 Widget _label(String text) => Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Text(text,
-          style: const TextStyle(
+          style: TextStyle(
               fontWeight: FontWeight.w700,
               fontSize: 11,
               color: Colors.grey,
@@ -1234,7 +1235,7 @@ Widget _label(String text) => Padding(
 
 InputDecoration _inputDec(String label) => InputDecoration(
       labelText: label,
-      labelStyle: const TextStyle(fontSize: 12),
+      labelStyle: TextStyle(fontSize: 12),
       contentPadding:
           const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
@@ -1244,6 +1245,6 @@ InputDecoration _inputDec(String label) => InputDecoration(
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: _primary),
+        borderSide: BorderSide(color: _primary),
       ),
     );

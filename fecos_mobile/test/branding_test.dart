@@ -124,6 +124,22 @@ void main() {
         Colors.white,
       );
     });
+
+    test('readsOnBoth: foreground must clear AA on BOTH gradient ends', () {
+      // White reads on both a dark navy and a mid primary → gradient allowed.
+      expect(
+        AppColors.readsOnBoth(
+          const Color(0xFFFFFFFF), const Color(0xFF0C2347), const Color(0xFF15356B)),
+        isTrue,
+      );
+      // A mid-tone accent that fails on the lighter end → gradient disallowed
+      // (caller falls back to solid dark).
+      expect(
+        AppColors.readsOnBoth(
+          const Color(0xFF888888), const Color(0xFF0C2347), const Color(0xFF777777)),
+        isFalse,
+      );
+    });
   });
 
   group('theme', () {

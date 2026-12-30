@@ -120,13 +120,36 @@ public class TenantService {
         TenantEntity tenant = tenantRepository.findByIdAndIsDeletedFalse(tenantId)
                 .orElseThrow(() -> new EntityNotFoundException("Tenant not found"));
 
+        // Required identity-of-company fields: always trimmed-and-set (never cleared).
         tenant.setCompanyName(req.getCompanyName().trim());
+        tenant.setOwnerName(req.getOwnerName().trim());
+
+        // Optional fields (full-resource PUT): blank clears, non-blank updates.
+        tenant.setContactPhone(blankToNull(req.getContactPhone()));
+        tenant.setContactEmail(blankToNull(req.getContactEmail()));
+        tenant.setLogoUrl(blankToNull(req.getLogoUrl()));
+
+        // Colours are always sent by the form; set when present (null = leave as-is).
         if (req.getPrimaryColor() != null) tenant.setPrimaryColor(req.getPrimaryColor());
         if (req.getDarkColor() != null) tenant.setDarkColor(req.getDarkColor());
         if (req.getAccentColor() != null) tenant.setAccentColor(req.getAccentColor());
-        if (req.getBackgroundColor() != null) tenant.setBackgroundColor(req.getBackgroundColor());
 
         return tenantRepository.save(tenant);
+    }
+
+    @Transactional
+    public void updateLogoUrl(UUID tenantId, String url) {
+        TenantEntity tenant = tenantRepository.findByIdAndIsDeletedFalse(tenantId)
+                .orElseThrow(() -> new EntityNotFoundException("Tenant not found"));
+        tenant.setLogoUrl(url);
+        tenantRepository.save(tenant);
+    }
+
+    /** Trim a value; a null or blank input clears the field (returns null). */
+    private static String blankToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     @Transactional

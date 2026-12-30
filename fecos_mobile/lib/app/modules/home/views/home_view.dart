@@ -1979,87 +1979,99 @@ class _GreetingAppBar extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => SliverAppBar(
-        expandedHeight: 90,
-        pinned: true,
-        backgroundColor: AppColors.dark,
-        automaticallyImplyLeading: false,
-        leading: Get.isRegistered<ArShellController>()
-            ? IconButton(
-                icon: Icon(Icons.menu, color: AppColors.onDark),
-                onPressed: () => Get.find<ArShellController>().openDrawer(),
-              )
-            : null,
-        actions: [
-          Obx(() {
-            final online = connectivity.isOnline.value as bool;
-            return Container(
-              margin: const EdgeInsets.only(right: 16, top: 8, bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: online
-                    ? AppColors.success.withValues(alpha: 0.18)
-                    : AppColors.danger.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.circle,
-                      size: 7,
-                      color: online ? AppColors.success : AppColors.danger),
-                  const SizedBox(width: 5),
-                  Text(
-                    online ? 'Online' : 'Offline',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
-        ],
-        flexibleSpace: FlexibleSpaceBar(
-          background: Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [AppColors.dark, AppColors.primary],
-              ),
+  Widget build(BuildContext context) {
+    // The header background is the dark→primary gradient only when the resolved
+    // accent reads well (WCAG AA) on BOTH ends; otherwise fall back to a solid
+    // dark surface. Either way, text + icons use `fg` — never a hardcoded white.
+    final gradientOk =
+        AppColors.readsOnBoth(AppColors.accent, AppColors.dark, AppColors.primary);
+    final fg = gradientOk ? AppColors.accent : AppColors.onDark;
+    final headerDecoration = gradientOk
+        ? BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [AppColors.dark, AppColors.primary],
             ),
-            padding: const EdgeInsets.fromLTRB(20, 52, 20, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.end,
+          )
+        : BoxDecoration(color: AppColors.dark);
+
+    return SliverAppBar(
+      expandedHeight: 90,
+      pinned: true,
+      backgroundColor: AppColors.dark,
+      automaticallyImplyLeading: false,
+      leading: Get.isRegistered<ArShellController>()
+          ? IconButton(
+              icon: Icon(Icons.menu, color: fg),
+              onPressed: () => Get.find<ArShellController>().openDrawer(),
+            )
+          : null,
+      actions: [
+        Obx(() {
+          final online = connectivity.isOnline.value as bool;
+          return Container(
+            margin: const EdgeInsets.only(right: 16, top: 8, bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: online
+                  ? AppColors.success.withValues(alpha: 0.18)
+                  : AppColors.danger.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                const BrandMark(color: Colors.white, height: 24, fontSize: 16),
-                const SizedBox(height: 8),
+                Icon(Icons.circle,
+                    size: 7,
+                    color: online ? AppColors.success : AppColors.danger),
+                const SizedBox(width: 5),
                 Text(
-                  '$_greeting, $firstName',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  _todayLabel,
+                  online ? 'Online' : 'Offline',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.72),
-                    fontSize: 12,
+                    fontSize: 11,
+                    color: fg,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
             ),
+          );
+        }),
+      ],
+      flexibleSpace: FlexibleSpaceBar(
+        background: Container(
+          decoration: headerDecoration,
+          padding: const EdgeInsets.fromLTRB(20, 52, 20, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              BrandMark(color: fg, height: 24, fontSize: 16),
+              const SizedBox(height: 8),
+              Text(
+                '$_greeting, $firstName',
+                style: TextStyle(
+                  color: fg,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                _todayLabel,
+                style: TextStyle(
+                  color: fg.withValues(alpha: 0.75),
+                  fontSize: 12,
+                ),
+              ),
+            ],
           ),
-          collapseMode: CollapseMode.parallax,
         ),
-      );
+        collapseMode: CollapseMode.parallax,
+      ),
+    );
+  }
 }
 
 // ── Section label ─────────────────────────────────────────────────────────────

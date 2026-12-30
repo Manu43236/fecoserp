@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:fecos_mobile/app/routes/app_pages.dart';
 import 'package:fecos_mobile/app/widgets/fecos_loader.dart';
+import 'package:fecos_mobile/app/theme/app_theme.dart';
 import '../controllers/report_view_controller.dart';
 
-const _primary = Color(0xFF751903);
+Color get _primary => AppColors.primary;
 
 class ReportViewView extends GetView<ReportViewController> {
   const ReportViewView({super.key});
@@ -13,14 +14,14 @@ class ReportViewView extends GetView<ReportViewController> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
+      backgroundColor: AppColors.surface,
       appBar: AppBar(
         title: Text(controller.stop.wellName),
         backgroundColor: _primary,
         foregroundColor: Colors.white,
         actions: [
           IconButton(
-            icon: const Icon(Icons.edit_outlined),
+            icon: Icon(Icons.edit_outlined),
             tooltip: 'Edit & Resubmit',
             onPressed: () => Get.toNamed(
               Routes.wellStop
@@ -54,7 +55,7 @@ class ReportViewView extends GetView<ReportViewController> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.error_outline, size: 48, color: Colors.red),
+                Icon(Icons.error_outline, size: 48, color: Colors.red),
                 const SizedBox(height: 12),
                 Text(controller.errorMsg.value!, textAlign: TextAlign.center),
                 const SizedBox(height: 16),
@@ -131,11 +132,11 @@ class _ReportBody extends StatelessWidget {
           _Card(
             child: Row(
               children: [
-                const Icon(Icons.location_on, color: _primary, size: 18),
+                Icon(Icons.location_on, color: _primary, size: 18),
                 const SizedBox(width: 8),
                 Text(
                   '${report.gpsLat!.toStringAsFixed(6)}, ${report.gpsLng!.toStringAsFixed(6)}',
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontWeight: FontWeight.w600, fontSize: 13),
                 ),
               ],
@@ -267,7 +268,7 @@ class _ReportBody extends StatelessWidget {
                                   fontWeight: FontWeight.w600)),
                           const SizedBox(height: 2),
                           Text(report.sampleType!,
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w700)),
                           const SizedBox(height: 8),
@@ -280,7 +281,7 @@ class _ReportBody extends StatelessWidget {
                                   fontWeight: FontWeight.w600)),
                           const SizedBox(height: 2),
                           Text(report.sampleNotes!,
-                              style: const TextStyle(fontSize: 13)),
+                              style: TextStyle(fontSize: 13)),
                         ],
                       ],
                     ),
@@ -379,7 +380,7 @@ class _ReportBody extends StatelessWidget {
                       horizontal: 14, vertical: 10),
                   child: Row(
                     children: [
-                      const Icon(Icons.person_outline,
+                      Icon(Icons.person_outline,
                           size: 16, color: Colors.grey),
                       const SizedBox(width: 8),
                       Expanded(
@@ -387,13 +388,13 @@ class _ReportBody extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text('Operator',
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontSize: 11,
                                     color: Colors.grey,
                                     fontWeight: FontWeight.w500)),
                             Text(
                               report.signerName ?? '—',
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w700),
                             ),
@@ -411,7 +412,7 @@ class _ReportBody extends StatelessWidget {
                                     fontWeight: FontWeight.w500)),
                             Text(
                               _fmt(report.signedAt),
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
                                   color: Color(0xFF374151)),
@@ -433,7 +434,7 @@ class _ReportBody extends StatelessWidget {
           _Card(
             child: Text(report.notes!,
                 style:
-                    const TextStyle(fontSize: 13, color: Color(0xFF374151))),
+                    TextStyle(fontSize: 13, color: Color(0xFF374151))),
           ),
           const SizedBox(height: 12),
         ],
@@ -505,7 +506,7 @@ class _LineCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     line.productName ?? (isCi ? 'Continuous Injection' : 'Batch Treatment'),
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontWeight: FontWeight.w600, fontSize: 14),
                   ),
                 ),
@@ -535,7 +536,7 @@ class _LineCard extends StatelessWidget {
                     children: [
                       if (line.tankSerial != null)
                         Text(line.tankSerial!,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 13)),
                       if (levelPct != null) ...[
@@ -589,7 +590,7 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 8, left: 2),
         child: Text(text,
-            style: const TextStyle(
+            style: TextStyle(
                 fontWeight: FontWeight.w700,
                 fontSize: 11,
                 color: Colors.grey,
@@ -630,14 +631,14 @@ class _MetaRow extends StatelessWidget {
             SizedBox(
               width: 100,
               child: Text(label,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 12,
                       color: Colors.grey,
                       fontWeight: FontWeight.w500)),
             ),
             Expanded(
               child: Text(value,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 13, fontWeight: FontWeight.w600)),
             ),
           ],

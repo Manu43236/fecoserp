@@ -23,11 +23,19 @@ class FecosButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Foreground derived from the fill by luminance — never a hardcoded white.
+    final fg = switch (variant) {
+      FecosButtonVariant.primary => AppColors.onColor(AppColors.primary),
+      FecosButtonVariant.secondary => AppColors.onColor(AppColors.dark),
+      FecosButtonVariant.outlined => AppColors.primary,
+      FecosButtonVariant.danger => AppColors.onColor(AppColors.danger),
+    };
+
     final child = isLoading
-        ? const SizedBox(
+        ? SizedBox(
             height: 20,
             width: 20,
-            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+            child: CircularProgressIndicator(strokeWidth: 2, color: fg),
           )
         : icon != null
             ? Row(
@@ -43,26 +51,34 @@ class FecosButton extends StatelessWidget {
     return switch (variant) {
       FecosButtonVariant.primary => ElevatedButton(
           onPressed: isLoading ? null : onPressed,
-          style: ElevatedButton.styleFrom(minimumSize: minSize),
+          style: ElevatedButton.styleFrom(
+            foregroundColor: fg,
+            minimumSize: minSize,
+          ),
           child: child,
         ),
       FecosButtonVariant.secondary => ElevatedButton(
           onPressed: isLoading ? null : onPressed,
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.dark,
+            foregroundColor: fg,
             minimumSize: minSize,
           ),
           child: child,
         ),
       FecosButtonVariant.outlined => OutlinedButton(
           onPressed: isLoading ? null : onPressed,
-          style: OutlinedButton.styleFrom(minimumSize: minSize),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: fg,
+            minimumSize: minSize,
+          ),
           child: child,
         ),
       FecosButtonVariant.danger => ElevatedButton(
           onPressed: isLoading ? null : onPressed,
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.danger,
+            foregroundColor: fg,
             minimumSize: minSize,
           ),
           child: child,

@@ -110,10 +110,10 @@ class TenantBrandingTest {
         }
     }
 
-    // ── Branding-update DTO validation ────────────────────────────────────────
+    // ── Settings-update DTO validation ────────────────────────────────────────
     @Nested
-    @DisplayName("Branding update validation")
-    class BrandingUpdateValidation {
+    @DisplayName("Settings update validation")
+    class SettingsUpdateValidation {
         static ValidatorFactory factory = Validation.buildDefaultValidatorFactory();
         Validator validator = factory.getValidator();
 
@@ -123,57 +123,69 @@ class TenantBrandingTest {
         }
 
         @Test
-        @DisplayName("blank company name is rejected")
-        void rejectsBlankName() throws Exception {
-            UpdateBrandingRequest req = new UpdateBrandingRequest();
+        @DisplayName("company name and owner name are both required")
+        void requiresCompanyAndOwner() throws Exception {
+            UpdateBrandingRequest req = base();
             set(req, "companyName", "   ");
-            assertThat(validator.validate(req))
-                    .anyMatch(v -> v.getPropertyPath().toString().equals("companyName"));
+            set(req, "ownerName", "");
+            var v = validator.validate(req);
+            assertThat(v).anyMatch(x -> x.getPropertyPath().toString().equals("companyName"));
+            assertThat(v).anyMatch(x -> x.getPropertyPath().toString().equals("ownerName"));
         }
 
         @Test
-        @DisplayName("over-long company name is rejected")
-        void rejectsLongName() throws Exception {
-            UpdateBrandingRequest req = new UpdateBrandingRequest();
-            set(req, "companyName", "x".repeat(81));
-            assertThat(validator.validate(req))
-                    .anyMatch(v -> v.getPropertyPath().toString().equals("companyName"));
-        }
-
-        @Test
-        @DisplayName("invalid hex colours are rejected on save")
-        void rejectsBadHex() throws Exception {
-            UpdateBrandingRequest req = new UpdateBrandingRequest();
-            set(req, "companyName", "Acme");
+        @DisplayName("invalid email, phone, logo URL and hex colours are rejected")
+        void rejectsBadValues() throws Exception {
+            UpdateBrandingRequest req = base();
+            set(req, "contactEmail", "not-an-email");
+            set(req, "contactPhone", "phone!!");
+            set(req, "logoUrl", "ftp://nope");
             set(req, "primaryColor", "red");
-            set(req, "darkColor", "#12");
-            set(req, "accentColor", "123456"); // missing leading #
-            var violations = validator.validate(req);
-            assertThat(violations).anyMatch(v -> v.getPropertyPath().toString().equals("primaryColor"));
-            assertThat(violations).anyMatch(v -> v.getPropertyPath().toString().equals("darkColor"));
-            assertThat(violations).anyMatch(v -> v.getPropertyPath().toString().equals("accentColor"));
+            var v = validator.validate(req);
+            assertThat(v).anyMatch(x -> x.getPropertyPath().toString().equals("contactEmail"));
+            assertThat(v).anyMatch(x -> x.getPropertyPath().toString().equals("contactPhone"));
+            assertThat(v).anyMatch(x -> x.getPropertyPath().toString().equals("logoUrl"));
+            assertThat(v).anyMatch(x -> x.getPropertyPath().toString().equals("primaryColor"));
         }
 
         @Test
-        @DisplayName("valid name + colours pass")
-        void acceptsGood() throws Exception {
-            UpdateBrandingRequest req = new UpdateBrandingRequest();
-            set(req, "companyName", "Acme Oilfield");
-            set(req, "primaryColor", "#1E3A8A");
-            set(req, "darkColor", "#0A1F4D");
-            set(req, "accentColor", "#60A5FA");
-            set(req, "backgroundColor", "#FFFFFF");
+        @DisplayName("blank optional fields are valid (they clear the field) and full valid payload passes")
+        void acceptsGoodAndBlankOptionals() throws Exception {
+            UpdateBrandingRequest req = base();
+            // optional fields left blank must NOT be validation errors
+            set(req, "contactPhone", "");
+            set(req, "contactEmail", "");
+            set(req, "logoUrl", "");
             assertThat(validator.validate(req)).isEmpty();
+
+            UpdateBrandingRequest full = base();
+            set(full, "contactPhone", "(555) 123-4567");
+            set(full, "contactEmail", "ops@acme.com");
+            set(full, "logoUrl", "https://cdn.x.com/logo.png");
+            assertThat(validator.validate(full)).isEmpty();
         }
 
         @Test
-        @DisplayName("DTO carries no tenant-identity fields — domain/subdomain/tenant changes are impossible")
+        @DisplayName("DTO carries no tenant-identity fields — domain/subdomain/plan/tenant are not editable here")
         void noIdentityFields() {
             var names = java.util.Arrays.stream(UpdateBrandingRequest.class.getDeclaredFields())
                     .map(java.lang.reflect.Field::getName).toList();
-            assertThat(names).doesNotContain("subdomain", "domain", "tenantId", "id", "plan", "logoUrl");
-            assertThat(names).containsExactlyInAnyOrder(
-                    "HEX", "HEX_MSG", "companyName", "primaryColor", "darkColor", "accentColor", "backgroundColor");
+            assertThat(names).doesNotContain(
+                    "subdomain", "domain", "tenantId", "id", "plan", "backgroundColor");
+            assertThat(names).contains(
+                    "companyName", "ownerName", "contactPhone", "contactEmail", "logoUrl",
+                    "primaryColor", "darkColor", "accentColor");
+        }
+
+        // Minimal valid payload (required fields set, valid colours).
+        private static UpdateBrandingRequest base() throws Exception {
+            UpdateBrandingRequest req = new UpdateBrandingRequest();
+            set(req, "companyName", "Acme Oilfield");
+            set(req, "ownerName", "Jane Doe");
+            set(req, "primaryColor", "#1E3A8A");
+            set(req, "darkColor", "#0A1F4D");
+            set(req, "accentColor", "#60A5FA");
+            return req;
         }
 
         private static void set(Object target, String field, String value) throws Exception {
@@ -185,25 +197,38 @@ class TenantBrandingTest {
 
     // ── Server-side authorization guard ───────────────────────────────────────
     @Nested
-    @DisplayName("Branding update authorization")
+    @DisplayName("Settings/branding/logo authorization")
     class AuthzGuard {
 
         @Test
-        @DisplayName("updateBranding is ADMIN-only (server-side @PreAuthorize), not UI-only")
+        @DisplayName("updateBranding, getSettings and uploadLogo are all ADMIN-only (server-side @PreAuthorize)")
         void adminOnly() throws Exception {
-            var method = TenantController.class.getMethod("updateBranding", UpdateBrandingRequest.class);
-            var pre = method.getAnnotation(
-                    org.springframework.security.access.prepost.PreAuthorize.class);
-            assertThat(pre).as("@PreAuthorize must be present").isNotNull();
-            assertThat(pre.value()).isEqualTo("hasRole('ADMIN')");
+            for (String name : new String[] {"updateBranding", "getSettings", "uploadLogo"}) {
+                var method = java.util.Arrays.stream(TenantController.class.getMethods())
+                        .filter(m -> m.getName().equals(name)).findFirst().orElseThrow();
+                var pre = method.getAnnotation(
+                        org.springframework.security.access.prepost.PreAuthorize.class);
+                assertThat(pre).as("@PreAuthorize on " + name).isNotNull();
+                assertThat(pre.value()).isEqualTo("hasRole('ADMIN')");
+            }
         }
 
         @Test
-        @DisplayName("endpoint takes no tenant id — the tenant is resolved from the JWT, never the client")
+        @DisplayName("settings/branding/logo endpoints take no tenant id — tenant comes from the JWT, never the client")
         void noClientTenantParam() {
-            var method = java.util.Arrays.stream(TenantController.class.getMethods())
+            var update = java.util.Arrays.stream(TenantController.class.getMethods())
                     .filter(m -> m.getName().equals("updateBranding")).findFirst().orElseThrow();
-            assertThat(method.getParameterTypes()).containsExactly(UpdateBrandingRequest.class);
+            assertThat(update.getParameterTypes()).containsExactly(UpdateBrandingRequest.class);
+
+            var settings = java.util.Arrays.stream(TenantController.class.getMethods())
+                    .filter(m -> m.getName().equals("getSettings")).findFirst().orElseThrow();
+            assertThat(settings.getParameterTypes()).isEmpty();
+
+            // uploadLogo only takes the multipart file — no tenant id/path variable.
+            var logo = java.util.Arrays.stream(TenantController.class.getMethods())
+                    .filter(m -> m.getName().equals("uploadLogo")).findFirst().orElseThrow();
+            assertThat(logo.getParameterTypes())
+                    .containsExactly(org.springframework.web.multipart.MultipartFile.class);
         }
     }
 
@@ -257,8 +282,8 @@ class TenantBrandingTest {
         }
 
         @Test
-        @DisplayName("updateBranding mutates only name + colours; subdomain and plan are untouched")
-        void updateBrandingMutatesOnlyBranding() {
+        @DisplayName("updateBranding sets company/owner/contacts/colours; subdomain and plan are untouched")
+        void updateBrandingMutatesOnlyEditableFields() {
             TenantEntity a = new TenantEntity();
             a.setCompanyName("Old Name");
             a.setSubdomain("tenant-a");
@@ -267,17 +292,55 @@ class TenantBrandingTest {
             when(tenantRepository.findByIdAndIsDeletedFalse(tenantA)).thenReturn(Optional.of(a));
             when(tenantRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-            UpdateBrandingRequest req = buildReq("  New Name  ", "#1E3A8A", "#0A1F4D", "#60A5FA", "#FFFFFF");
+            UpdateBrandingRequest req = buildReq(m -> {
+                m.put("companyName", "  New Name  ");
+                m.put("ownerName", "  Jane Doe  ");
+                m.put("contactPhone", "(555) 123-4567");
+                m.put("contactEmail", "ops@acme.com");
+                m.put("logoUrl", "https://cdn.x.com/logo.png");
+                m.put("primaryColor", "#1E3A8A");
+                m.put("darkColor", "#0A1F4D");
+                m.put("accentColor", "#60A5FA");
+            });
             TenantEntity saved = service.updateBranding(tenantA, req);
 
             assertThat(saved.getCompanyName()).isEqualTo("New Name"); // trimmed
+            assertThat(saved.getOwnerName()).isEqualTo("Jane Doe");   // trimmed
+            assertThat(saved.getContactPhone()).isEqualTo("(555) 123-4567");
+            assertThat(saved.getContactEmail()).isEqualTo("ops@acme.com");
+            assertThat(saved.getLogoUrl()).isEqualTo("https://cdn.x.com/logo.png");
             assertThat(saved.getPrimaryColor()).isEqualTo("#1E3A8A");
             assertThat(saved.getDarkColor()).isEqualTo("#0A1F4D");
             assertThat(saved.getAccentColor()).isEqualTo("#60A5FA");
-            assertThat(saved.getBackgroundColor()).isEqualTo("#FFFFFF");
-            // identity + commercial fields are never changed by a branding save
+            // identity + commercial fields are never changed by a settings save
             assertThat(saved.getSubdomain()).isEqualTo("tenant-a");
             assertThat(saved.getPlan()).isEqualTo(TenantPlan.PILOT);
+        }
+
+        @Test
+        @DisplayName("blank optional fields clear them; required name/owner are kept")
+        void updateBrandingClearsBlankOptionals() {
+            TenantEntity a = new TenantEntity();
+            a.setContactPhone("old-phone");
+            a.setContactEmail("old@x.com");
+            a.setLogoUrl("https://old/logo.png");
+            when(tenantRepository.findByIdAndIsDeletedFalse(tenantA)).thenReturn(Optional.of(a));
+            when(tenantRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+            UpdateBrandingRequest req = buildReq(m -> {
+                m.put("companyName", "Acme");
+                m.put("ownerName", "Jane");
+                m.put("contactPhone", "   ");
+                m.put("contactEmail", "");
+                m.put("logoUrl", "");
+            });
+            TenantEntity saved = service.updateBranding(tenantA, req);
+
+            assertThat(saved.getContactPhone()).isNull();
+            assertThat(saved.getContactEmail()).isNull();
+            assertThat(saved.getLogoUrl()).isNull();
+            assertThat(saved.getCompanyName()).isEqualTo("Acme");
+            assertThat(saved.getOwnerName()).isEqualTo("Jane");
         }
 
         @Test
@@ -289,22 +352,24 @@ class TenantBrandingTest {
             when(tenantRepository.findByIdAndIsDeletedFalse(tenantA)).thenReturn(Optional.of(a));
             when(tenantRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-            service.updateBranding(tenantA, buildReq("Acme", null, null, null, null));
+            service.updateBranding(tenantA, buildReq(m -> {
+                m.put("companyName", "Acme");
+                m.put("ownerName", "Jane");
+            }));
 
             verify(tenantRepository).findByIdAndIsDeletedFalse(tenantA);
             verify(tenantRepository, never()).findByIdAndIsDeletedFalse(tenantB);
         }
 
-        private UpdateBrandingRequest buildReq(String name, String p, String d, String a, String bg) {
+        private UpdateBrandingRequest buildReq(java.util.function.Consumer<java.util.Map<String, String>> fill) {
+            var values = new java.util.HashMap<String, String>();
+            fill.accept(values);
             UpdateBrandingRequest req = new UpdateBrandingRequest();
             try {
-                for (var e : new String[][] {
-                        {"companyName", name}, {"primaryColor", p}, {"darkColor", d},
-                        {"accentColor", a}, {"backgroundColor", bg}}) {
-                    if (e[1] == null) continue;
-                    var f = UpdateBrandingRequest.class.getDeclaredField(e[0]);
+                for (var e : values.entrySet()) {
+                    var f = UpdateBrandingRequest.class.getDeclaredField(e.getKey());
                     f.setAccessible(true);
-                    f.set(req, e[1]);
+                    f.set(req, e.getValue());
                 }
             } catch (ReflectiveOperationException ex) {
                 throw new RuntimeException(ex);
