@@ -294,15 +294,16 @@ class _WorkTabBar extends StatelessWidget {
                     style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
-                        color:
-                            active ? Colors.white : AppColors.textSecondary)),
+                        color: active
+                            ? AppColors.onPrimary
+                            : AppColors.textSecondary)),
                 const SizedBox(width: 6),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                   decoration: BoxDecoration(
                     color: active
-                        ? Colors.white.withValues(alpha: 0.25)
+                        ? AppColors.onPrimary.withValues(alpha: 0.25)
                         : AppColors.border,
                     borderRadius: BorderRadius.circular(8),
                   ),
@@ -311,7 +312,7 @@ class _WorkTabBar extends StatelessWidget {
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
                           color: active
-                              ? Colors.white
+                              ? AppColors.onPrimary
                               : AppColors.textSecondary)),
                 ),
               ],
@@ -772,10 +773,10 @@ class _JobTile extends StatelessWidget {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(actionLabel,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
-                            color: Colors.white)),
+                            color: AppColors.onPrimary)),
                   ),
                 ],
               ),

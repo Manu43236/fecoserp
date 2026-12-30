@@ -38,17 +38,19 @@ void main() {
       expect(b.displayName, 'FECOS');
     });
 
-    test('valid-but-too-light primary/dark fall back to FECOS (readability)', () {
-      // A near-white primary/dark would make the app-bar / drawer header and
-      // on-white content unreadable, so the "ink" channels revert to FECOS.
+    test('a light primary is KEPT as-is (parity with web); only dark is ink-guarded', () {
+      // primary is a FILL whose foreground is the contrast-safe AppColors.onPrimary,
+      // so it must NOT be forced dark — identical to the web app, which applies
+      // primaryColor verbatim. dark is chrome that accent text sits on, so a
+      // near-white dark still reverts to FECOS.
       final b = BrandingModel.fromJson({
         'companyName': 'Glarey Co',
         'primaryColor': '#FFFFFF',
         'darkColor': '#F2F2F2',
         'accentColor': '#FFEE00', // accent may stay light (it sits on dark)
       });
-      expect(b.primary, BrandingModel.fecos.primary);
-      expect(b.dark, BrandingModel.fecos.dark);
+      expect(b.primary, const Color(0xFFFFFFFF)); // kept, not FECOS
+      expect(b.dark, BrandingModel.fecos.dark); // ink-guarded → FECOS
       expect(b.accent, const Color(0xFFFFEE00));
     });
 
@@ -60,6 +62,30 @@ void main() {
       });
       expect(b.primary, const Color(0xFF751903));
       expect(b.dark, const Color(0xFF3F0C00));
+    });
+
+    test('reported bug: a bright magenta primary reaches widgets (not FECOS navy)', () {
+      // The 21:02 FieldOps evidence: a magenta/pink tenant brand whose primary is
+      // light enough (luminance > 0.5) that the old _ink guard silently replaced
+      // it with FECOS navy on every button / selected tab / bottom-nav item, while
+      // the darker `dark` still applied (magenta header). Primary must now survive.
+      const lightPink = Color(0xFFF9A8D4); // bright pink, luminance > 0.5
+      expect(lightPink.computeLuminance() > 0.5, isTrue,
+          reason: 'this is exactly the case the old _ink guard rejected');
+      final b = BrandingModel.fromJson({
+        'companyName': 'Magenta Co',
+        'primaryColor': '#F9A8D4',
+        'darkColor': '#9D174D', // darker magenta → passes ink → app-bar/header
+        'accentColor': '#FBCFE8',
+      });
+      expect(b.primary, lightPink); // NOT FECOS navy anymore
+      expect(b.primary, isNot(BrandingModel.fecos.primary));
+      expect(b.dark, const Color(0xFF9D174D));
+      // Contrast safeguard: onPrimary flips to BLACK on this light primary so the
+      // white-free fills (Start button, selected tab) stay readable.
+      AppColors.applyBrand(b.toBrandColors());
+      expect(AppColors.onPrimary, Colors.black);
+      AppColors.resetBrand();
     });
 
     test('non-http(s) or oversized logo URL becomes null', () {

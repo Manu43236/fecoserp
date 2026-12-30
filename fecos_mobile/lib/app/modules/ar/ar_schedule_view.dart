@@ -80,7 +80,7 @@ class _ArScheduleViewState extends State<ArScheduleView> {
                           duration: const Duration(milliseconds: 160),
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                           decoration: BoxDecoration(
-                            color: active ? Colors.white : Colors.white.withValues(alpha: 0.12),
+                            color: active ? Colors.white : AppColors.onPrimary.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
@@ -88,7 +88,7 @@ class _ArScheduleViewState extends State<ArScheduleView> {
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: active ? AppColors.dark : Colors.white,
+                              color: active ? AppColors.dark : AppColors.onPrimary,
                             ),
                           ),
                         ),

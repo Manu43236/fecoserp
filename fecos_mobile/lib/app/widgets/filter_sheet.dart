@@ -277,7 +277,7 @@ class _FilterSheetState extends State<FilterSheet> {
                     onPressed: _dateInvalid ? null : _apply,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
+                      foregroundColor: AppColors.onPrimary,
                       disabledBackgroundColor: AppColors.primary.withValues(
                         alpha: 0.4,
                       ),

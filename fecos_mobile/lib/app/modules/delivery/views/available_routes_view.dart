@@ -466,7 +466,7 @@ class _PreviewSheet extends StatelessWidget {
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       disabledBackgroundColor: AppColors.border,
-                      foregroundColor: Colors.white,
+                      foregroundColor: AppColors.onPrimary,
                       minimumSize: const Size.fromHeight(52),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
@@ -547,10 +547,10 @@ class _FilterButton extends StatelessWidget {
                       color: AppColors.primary, shape: BoxShape.circle),
                   child: Text('$count',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 9,
                           fontWeight: FontWeight.w700,
-                          color: Colors.white)),
+                          color: AppColors.onPrimary)),
                 ),
               ),
           ],

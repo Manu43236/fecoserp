@@ -291,7 +291,7 @@ class _CategoryCardState extends State<_CategoryCard> {
               onPressed: _downloading ? null : _download,
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
+                foregroundColor: AppColors.onPrimary,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
                 ),
@@ -502,7 +502,7 @@ class _BusinessTabState extends State<_BusinessTab> {
                           onPressed: _openGenerateSheet,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.white,
+                            foregroundColor: AppColors.onPrimary,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(8),
                             ),
@@ -537,7 +537,7 @@ class _BusinessTabState extends State<_BusinessTab> {
               child: FloatingActionButton.extended(
                 onPressed: _openGenerateSheet,
                 backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
+                foregroundColor: AppColors.onPrimary,
                 icon: const Icon(Icons.add),
                 label: const Text(
                   'Generate',
@@ -946,7 +946,7 @@ class _GenerateSheetState extends State<_GenerateSheet> {
                       onPressed: (_canSubmit && !_loading) ? _submit : null,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
+                        foregroundColor: AppColors.onPrimary,
                         disabledBackgroundColor: AppColors.border,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),

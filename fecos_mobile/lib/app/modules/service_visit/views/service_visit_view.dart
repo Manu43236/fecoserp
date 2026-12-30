@@ -504,7 +504,7 @@ class _NewVisitBar extends StatelessWidget {
             label: const Text('New Visit'),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
+              foregroundColor: AppColors.onPrimary,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -851,7 +851,7 @@ class _HistoryTabState extends State<_HistoryTab>
                                 ? FontWeight.w700
                                 : FontWeight.normal,
                             color: selected
-                                ? Colors.white
+                                ? AppColors.onPrimary
                                 : AppColors.textSecondary,
                           ),
                           shape: RoundedRectangleBorder(
@@ -892,7 +892,7 @@ class _HistoryTabState extends State<_HistoryTab>
                                 ? FontWeight.w700
                                 : FontWeight.normal,
                             color: selected
-                                ? Colors.white
+                                ? AppColors.onPrimary
                                 : AppColors.textSecondary,
                           ),
                           shape: RoundedRectangleBorder(
@@ -1261,7 +1261,7 @@ class _VisitCard extends StatelessWidget {
                     label: const Text('Start Visit'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
+                      foregroundColor: AppColors.onPrimary,
                       elevation: 0,
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       shape: RoundedRectangleBorder(
@@ -1369,7 +1369,7 @@ class _VisitCard extends StatelessWidget {
                         onPressed: () => Navigator.pop(ctx, true),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.white,
+                          foregroundColor: AppColors.onPrimary,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
                           ),
@@ -1548,7 +1548,7 @@ class _VisitDetailViewState extends State<_VisitDetailView> {
                   onPressed: _completeVisit,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
+                    foregroundColor: AppColors.onPrimary,
                     minimumSize: const Size.fromHeight(48),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -1724,7 +1724,7 @@ class _WellsBottomSheetState extends State<_WellsBottomSheet> {
                     onPressed: _completeVisit,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
+                      foregroundColor: AppColors.onPrimary,
                       minimumSize: const Size.fromHeight(48),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -1852,12 +1852,12 @@ class _StopCard extends StatelessWidget {
                               color: AppColors.primary,
                               borderRadius: BorderRadius.circular(6),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Next',
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700,
-                                color: Colors.white,
+                                color: AppColors.onPrimary,
                               ),
                             ),
                           ),
@@ -2384,7 +2384,7 @@ class _CreateVisitViewState extends State<_CreateVisitView> {
                   onPressed: _saving ? null : _submit,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
+                    foregroundColor: AppColors.onPrimary,
                   ),
                   child: _saving
                       ? const SizedBox(

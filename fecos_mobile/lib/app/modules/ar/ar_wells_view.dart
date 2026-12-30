@@ -74,15 +74,15 @@ class _ArWellsViewState extends State<ArWellsView> {
                     child: Container(
                       height: 36,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.12),
+                        color: AppColors.onPrimary.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: TextField(
-                        style: const TextStyle(color: Colors.white, fontSize: 13),
+                        style: TextStyle(color: AppColors.onPrimary, fontSize: 13),
                         decoration: InputDecoration(
                           hintText: 'Search wells, lease, or client…',
-                          hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 13),
-                          prefixIcon: Icon(Icons.search, color: Colors.white.withValues(alpha: 0.6), size: 18),
+                          hintStyle: TextStyle(color: AppColors.onPrimary.withValues(alpha: 0.5), fontSize: 13),
+                          prefixIcon: Icon(Icons.search, color: AppColors.onPrimary.withValues(alpha: 0.6), size: 18),
                           border: InputBorder.none,
                           contentPadding: const EdgeInsets.symmetric(vertical: 8),
                         ),

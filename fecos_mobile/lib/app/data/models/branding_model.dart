@@ -47,10 +47,13 @@ class BrandingModel {
     return BrandingModel(
       displayName: (name == null || name.isEmpty) ? _fecosName : name,
       logoUrl: _sanitizeUrl(json['logoUrl'] as String?),
-      // primary/dark are "ink": dark fills the app bar / drawer header (accent
-      // text sits on it). A too-light value breaks that, so anything lighter than
-      // mid-grey falls back to the FECOS default.
-      primary: _ink(json['primaryColor'] as String?, fecos.primary),
+      // primary is applied AS-IS (identical to the web app) — it is a fill for
+      // buttons / selections / list headers whose foreground is the contrast-safe
+      // AppColors.onPrimary, so a light primary stays readable and must NOT be
+      // forced dark. Only `dark` is "ink": it fills the app bar / drawer header
+      // that accent text sits on, so a too-light value (luminance > mid-grey)
+      // falls back to the FECOS default.
+      primary: _parseColor(json['primaryColor'] as String?, fecos.primary),
       dark: _ink(json['darkColor'] as String?, fecos.dark),
       // accent is allowed to be light (it sits on the dark chrome).
       accent: _parseColor(json['accentColor'] as String?, fecos.accent),
