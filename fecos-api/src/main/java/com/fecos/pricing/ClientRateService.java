@@ -18,11 +18,9 @@ import org.springframework.web.multipart.MultipartFile;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 import static com.fecos.pricing.ClientRateImportResult.Status;
@@ -115,7 +113,8 @@ public class ClientRateService {
 
         List<ClientRateImportResult.Row> rows = new ArrayList<>();
         int created = 0, updated = 0, skipped = 0;
-        Set<String> seenInFile = new HashSet<>(); // client|product keys seen earlier in this file
+        // client|product → the rate of its first (effective) occurrence in this file.
+        Map<String, BigDecimal> seenInFile = new HashMap<>();
 
         // Columns: companyName, productName, ratePerGallon
         List<String[]> raw = BulkFileReader.read(file);
@@ -148,14 +147,24 @@ public class ClientRateService {
                 rows.add(mk(rowNum, clientName, productName, null, Status.INVALID_RATE, "Rate is not a number"));
                 skipped++; continue;
             }
-            String key = client.getId() + "|" + product.getId();
-            if (!seenInFile.add(key)) {
-                rows.add(mk(rowNum, clientName, productName, rate, Status.DUPLICATE_IN_FILE,
-                        "Same client+product appears earlier in the file"));
-                skipped++; continue;
-            }
+            // Zero-rate is reported before the duplicate check so a zero row never hides behind
+            // DUPLICATE_IN_FILE. A skipped zero row is not registered, so a later real rate for the
+            // same combo still imports normally.
             if (rate.signum() == 0 && !includeZeroRate) {
                 rows.add(mk(rowNum, clientName, productName, rate, Status.ZERO_RATE, "Zero rate — skipped"));
+                skipped++; continue;
+            }
+            String key = client.getId() + "|" + product.getId();
+            BigDecimal firstSeen = seenInFile.putIfAbsent(key, rate);
+            if (firstSeen != null) {
+                // Appeared earlier in this file. Same rate → harmless duplicate; different rate →
+                // the file disagrees with itself, so surface it as a CONFLICT and never guess.
+                boolean sameRate = firstSeen.compareTo(rate) == 0;
+                rows.add(mk(rowNum, clientName, productName, rate,
+                        sameRate ? Status.DUPLICATE_IN_FILE : Status.CONFLICT,
+                        sameRate ? "Same client+product appears earlier in the file"
+                                 : "Conflicts with an earlier row in the file (rate "
+                                   + firstSeen.toPlainString() + ") — not imported"));
                 skipped++; continue;
             }
 

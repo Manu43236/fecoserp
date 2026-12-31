@@ -291,7 +291,7 @@ export function ClientPricingPage() {
     page, size: PAGE_SIZE,
   }
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['client-rates', params],
     queryFn: () => clientRatesApi.list(params),
   })
@@ -371,6 +371,15 @@ export function ClientPricingPage() {
                   <td key={j} className="px-4 py-3"><div className="h-4 bg-gray-100 rounded animate-pulse w-3/4" /></td>
                 ))}</tr>
               ))
+            ) : isError ? (
+              <tr><td colSpan={5} className="py-8 text-center">
+                <p className="text-sm font-medium text-gray-700">Couldn’t load rates</p>
+                <p className="text-xs text-gray-400 mt-1">The list failed to refresh — this isn’t “no rates”.</p>
+                <button onClick={() => refetch()}
+                  className="mt-3 text-sm font-medium px-3 py-1.5 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50">
+                  Retry
+                </button>
+              </td></tr>
             ) : rates.length === 0 ? (
               <tr><td colSpan={5} className="py-6">
                 <EmptyState

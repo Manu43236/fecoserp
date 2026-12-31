@@ -335,6 +335,9 @@ function RouteFormPanel({ open, onClose, route, initialDate, driverOptions }: {
     if (!isEdit && stops.length > 0) {
       const built = stops.filter(s => s.leaseId && s.wellId)
       if (built.length !== stops.length) { toast.error('Each stop needs a lease and a well'); return }
+      const unbillable = built.some(s =>
+        s.items.some(it => it.productId && it.quantity && it.unit && (parseFloat(it.rate) || 0) <= 0))
+      if (unbillable) { toast.error('Every line item needs a billing rate greater than $0 before saving.'); return }
       stopPayload = built.map(s => {
         const items = s.items
           .filter(it => it.productId && it.quantity && it.unit)

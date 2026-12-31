@@ -297,4 +297,26 @@ class RouteServiceTest {
         verify(inventoryService, never()).returnForRoute(
                 any(), any(), any(), any(), any(), any(), anyList());
     }
+
+    @Test
+    @DisplayName("adding a stop item with a zero billing rate is rejected and never saved")
+    void addItem_zeroRate_rejected() {
+        when(routeRepository.findByIdAndTenantIdAndIsDeletedFalse(ROUTE, TENANT))
+                .thenReturn(Optional.of(route(UUID.randomUUID(), UUID.randomUUID(), RouteStatus.PLANNED)));
+        when(stopRepository.findByIdAndRouteIdAndIsDeletedFalse(STOP, ROUTE))
+                .thenReturn(Optional.of(stop(RouteStopStatus.PENDING)));
+        when(productRepository.findByIdAndTenantIdAndIsDeletedFalse(PRODUCT, TENANT))
+                .thenReturn(Optional.empty());
+
+        var req = new RouteStopItemRequest();
+        req.setProductId(PRODUCT);
+        req.setQuantity(new BigDecimal("100"));
+        req.setUnit("GAL");
+        req.setRatePerGallon(BigDecimal.ZERO);
+
+        assertThatThrownBy(() -> service().addItem(ROUTE, STOP, req))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("greater than 0");
+        verify(itemRepository, never()).save(any());
+    }
 }

@@ -230,6 +230,14 @@ public class RouteService {
             rate = null; source = null;
         }
 
+        // A line that can't be billed must not be saved. Every caller (create, addItem) routes
+        // through here, so this is the single guard against zero/negative/missing billing rates.
+        if (rate == null || rate.signum() <= 0) {
+            throw new IllegalArgumentException(
+                    "Billing rate must be greater than 0 for every line — set a client/product rate "
+                    + "or enter a rate before saving the route.");
+        }
+
         item.setRatePerGallon(rate);
         item.setRateSource(source);
         item.setLineTotal(rate != null && item.getQuantity() != null

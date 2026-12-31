@@ -123,4 +123,61 @@ class ClientRateServiceTest {
         assertThat(result.skipped()).isEqualTo(1);
         verify(rateRepository, never()).save(any());
     }
+
+    @Test
+    @DisplayName("a repeated combo whose rate differs is CONFLICT, not DUPLICATE_IN_FILE")
+    void preview_inFileConflictReportedAsConflict() throws Exception {
+        when(rateRepository.findByTenantIdAndClientIdAndProductIdAndIsDeletedFalse(TENANT, CLIENT, PRODUCT))
+                .thenReturn(Optional.empty());
+
+        var file = csv("""
+                Company,Product,Rate
+                Acme,ChemX,2.5
+                Acme,ChemX,9.0
+                """);
+
+        var result = service().preview(file);
+
+        assertThat(result.summary().newRates()).isEqualTo(1);              // first row
+        assertThat(result.summary().conflictingRate()).isEqualTo(1);       // second row, differing rate
+        assertThat(result.summary().duplicateInFile()).isZero();
+    }
+
+    @Test
+    @DisplayName("a repeated combo with a zero rate is ZERO_RATE, not DUPLICATE_IN_FILE")
+    void preview_duplicateZeroRowReportedAsZeroRate() throws Exception {
+        when(rateRepository.findByTenantIdAndClientIdAndProductIdAndIsDeletedFalse(TENANT, CLIENT, PRODUCT))
+                .thenReturn(Optional.empty());
+
+        var file = csv("""
+                Company,Product,Rate
+                Acme,ChemX,2.5
+                Acme,ChemX,0
+                """);
+
+        var result = service().preview(file);
+
+        assertThat(result.summary().newRates()).isEqualTo(1);
+        assertThat(result.summary().zeroRate()).isEqualTo(1);
+        assertThat(result.summary().duplicateInFile()).isZero();
+    }
+
+    @Test
+    @DisplayName("an identical repeated combo is still reported as DUPLICATE_IN_FILE")
+    void preview_identicalRepeatStaysDuplicate() throws Exception {
+        when(rateRepository.findByTenantIdAndClientIdAndProductIdAndIsDeletedFalse(TENANT, CLIENT, PRODUCT))
+                .thenReturn(Optional.empty());
+
+        var file = csv("""
+                Company,Product,Rate
+                Acme,ChemX,2.5
+                Acme,ChemX,2.5
+                """);
+
+        var result = service().preview(file);
+
+        assertThat(result.summary().newRates()).isEqualTo(1);
+        assertThat(result.summary().duplicateInFile()).isEqualTo(1);
+        assertThat(result.summary().conflictingRate()).isZero();
+    }
 }
