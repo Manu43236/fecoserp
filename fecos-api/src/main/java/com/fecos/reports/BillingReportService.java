@@ -150,7 +150,8 @@ public class BillingReportService {
             }).toList();
             if (tableRows.isEmpty()) s.text("No deliveries in this period.");
             else s.dataTable(HEADERS, tableRows);
-            return s.build();
+            s.build(); // closes the doc; bytes land in `out` (build() itself returns empty)
+            return out.toByteArray();
         } catch (Exception e) {
             throw new RuntimeException("Billing PDF failed", e);
         }
