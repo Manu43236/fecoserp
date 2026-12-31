@@ -55,6 +55,7 @@ class RouteServiceTest {
     @Mock TankService tankService;
     @Mock com.fecos.clients.ClientRepository clientRepository;
     @Mock RefNumberService refNumberService;
+    @Mock com.fecos.pricing.ClientProductRateRepository rateRepository;
 
     private static final UUID TENANT = UUID.randomUUID();
     private static final UUID USER   = UUID.randomUUID();
@@ -64,7 +65,7 @@ class RouteServiceTest {
         return new RouteService(routeRepository, stopRepository, itemRepository, userRepository,
                 vehicleRepository, warehouseRepository, leaseRepository, wellRepository,
                 productRepository, inventoryService, planLineRepository, tankService, clientRepository,
-                refNumberService);
+                refNumberService, rateRepository);
     }
 
     @BeforeEach
@@ -252,6 +253,29 @@ class RouteServiceTest {
                 .hasMessageContaining("remaining capacity");
 
         verify(tankService, never()).logEvent(any(), any());
+    }
+
+    @Test
+    @DisplayName("deliver freezes billing: line_total = rate × actual gallons and the line is locked")
+    void deliver_snapshotsBilling() {
+        var it = item();
+        it.setRatePerGallon(new BigDecimal("2.500"));
+
+        when(routeRepository.findByIdAndTenantIdAndIsDeletedFalse(ROUTE, TENANT))
+                .thenReturn(Optional.of(route(UUID.randomUUID(), UUID.randomUUID(), RouteStatus.IN_PROGRESS)));
+        when(stopRepository.findByIdAndRouteIdAndIsDeletedFalse(STOP, ROUTE))
+                .thenReturn(Optional.of(stop(RouteStopStatus.PENDING)));
+        when(itemRepository.findByIdAndStopIdAndIsDeletedFalse(ITEM, STOP))
+                .thenReturn(Optional.of(it));
+        when(planLineRepository.findActiveLineForWellAndProduct(
+                eq(TENANT), eq(WELL), eq(PRODUCT), eq(com.fecos.programs.TreatmentPlanStatus.ACTIVE)))
+                .thenReturn(Optional.empty());
+        stubEmptyToResponse();
+
+        service().deliverStop(ROUTE, STOP, deliverReq(new BigDecimal("40")));
+
+        org.assertj.core.api.Assertions.assertThat(it.getLineTotal()).isEqualByComparingTo("100.000");
+        org.assertj.core.api.Assertions.assertThat(it.getBillingLockedAt()).isNotNull();
     }
 
     @Test

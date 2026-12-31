@@ -3,18 +3,19 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import {
   FileDown, FileText, BarChart3, X, ChevronDown,
-  Send, Download, RefreshCw, Plus
+  Send, Download, RefreshCw, Plus, Receipt
 } from 'lucide-react'
 import {
-  generalReportsApi, businessReportsApi,
+  generalReportsApi, businessReportsApi, billingReportApi,
   type GeneratedReport, type ReportType, type GenerateReportPayload
 } from '@/api/reports'
 import { clientsApi } from '@/api/clients'
+import { SearchableDropdown, type DropdownOption } from '@/components/ui/SearchableDropdown'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 type GeneralTab = 'service-visits' | 'deliveries' | 'lab-results' | 'field-activity'
-type MainTab    = 'general' | 'business'
+type MainTab    = 'general' | 'business' | 'billing'
 
 const GENERAL_TABS: { id: GeneralTab; label: string }[] = [
   { id: 'service-visits', label: 'Service Visits' },
@@ -486,6 +487,86 @@ function BusinessReportsTab() {
   )
 }
 
+// ── Billing / Service Report Tab ────────────────────────────────────────────────
+
+function BillingReportTab() {
+  const today = new Date()
+  const firstOfMonth = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().slice(0, 10)
+  const [from, setFrom]         = useState(firstOfMonth)
+  const [to, setTo]             = useState(today.toISOString().slice(0, 10))
+  const [clientId, setClientId] = useState<string | null>(null)
+  const [loading, setLoading]   = useState(false)
+
+  const { data: clients = [] } = useQuery({
+    queryKey: ['clients-all'],
+    queryFn: () => clientsApi.list({ size: 5000 }).then(r => r.data.data?.content ?? []),
+  })
+  const clientOptions: DropdownOption[] = clients.map(c => ({ value: c.id, label: c.companyName }))
+
+  const params = { from, to, clientId: clientId || undefined }
+  const { data: rows = [], isFetching } = useQuery({
+    queryKey: ['billing-report', params],
+    queryFn: () => billingReportApi.rows(params).then(r => r.data.data ?? []),
+    enabled: !!from && !!to,
+  })
+
+  async function download(format: 'excel' | 'pdf') {
+    setLoading(true)
+    try { await billingReportApi.download({ ...params, format }) }
+    catch { toast.error('Download failed') }
+    finally { setLoading(false) }
+  }
+
+  const COLS = ['Service Date', 'Company', 'Lease & Well #', 'County', 'Chemical',
+    'Gallons', 'Special Treat', 'Comments', 'Price/Gal', 'Total', 'Account Rep']
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <DateRangeFilter from={from} to={to} onFromChange={setFrom} onToChange={setTo} />
+          <SearchableDropdown value={clientId} onChange={setClientId} options={clientOptions}
+            placeholder="All Clients" searchPlaceholder="Search clients…" className="w-56" />
+        </div>
+        <DownloadButtons onExcel={() => download('excel')} onPdf={() => download('pdf')} loading={loading} />
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+        <div className="overflow-x-auto"><table className="w-full text-sm">
+          <thead>
+            <tr style={{ backgroundColor: 'var(--color-primary)' }}>
+              {COLS.map(h => (
+                <th key={h} className="text-left px-3 py-2.5 text-xs font-semibold text-white/90 uppercase tracking-wide whitespace-nowrap">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {isFetching ? (
+              <tr><td colSpan={COLS.length} className="px-3 py-6 text-center text-gray-400">Loading…</td></tr>
+            ) : rows.length === 0 ? (
+              <tr><td colSpan={COLS.length} className="px-3 py-6 text-center text-gray-400">No deliveries in this period.</td></tr>
+            ) : rows.map((r, i) => (
+              <tr key={i} className="hover:bg-gray-50">
+                <td className="px-3 py-2 whitespace-nowrap">{r.serviceDate}</td>
+                <td className="px-3 py-2">{r.companyName}</td>
+                <td className="px-3 py-2">{r.leaseWell}</td>
+                <td className="px-3 py-2">{r.county}</td>
+                <td className="px-3 py-2">{r.chemical}</td>
+                <td className="px-3 py-2 text-right">{r.gallons}</td>
+                <td className="px-3 py-2">{r.specialTreat ? 'Yes' : ''}</td>
+                <td className="px-3 py-2 max-w-[160px] truncate" title={r.comments}>{r.comments}</td>
+                <td className="px-3 py-2 text-right">{r.pricePerGallon && `$${r.pricePerGallon}`}</td>
+                <td className="px-3 py-2 text-right font-semibold">{r.totalPrice && `$${r.totalPrice}`}</td>
+                <td className="px-3 py-2">{r.accountRep}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+      </div>
+    </div>
+  )
+}
+
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
 export default function ReportsPage() {
@@ -529,6 +610,19 @@ export default function ReportsPage() {
               Business Reports
             </span>
           </button>
+          <button
+            onClick={() => setMainTab('billing')}
+            className={`px-5 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+              mainTab === 'billing'
+                ? 'border-[var(--color-primary)] text-[var(--color-primary)]'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <Receipt size={15} />
+              Billing
+            </span>
+          </button>
         </div>
       </div>
 
@@ -537,6 +631,7 @@ export default function ReportsPage() {
         <div className="max-w-7xl mx-auto">
           {mainTab === 'general'  && <GeneralReportsTab  />}
           {mainTab === 'business' && <BusinessReportsTab />}
+          {mainTab === 'billing'  && <BillingReportTab   />}
         </div>
       </div>
     </div>

@@ -5,7 +5,7 @@ import {
   Building2, Wrench, BarChart3,
   FlaskConical, ClipboardList, TestTube, CheckCircle2,
   Briefcase, LogOut, Drill, Settings2, Cylinder, Car, Menu,
-  ChevronDown, Warehouse, Palette,
+  ChevronDown, Warehouse, Palette, DollarSign,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
@@ -29,6 +29,7 @@ const flatNavByRole: Partial<Record<string, NavItem[]>> = {
     { label: 'Dashboard', path: '/dashboard',     icon: LayoutDashboard },
     { label: 'Approvals', path: '/rep/approvals', icon: CheckCircle2    },
     { label: 'Clients',   path: '/clients',       icon: Building2       },
+    { label: 'Pricing',   path: '/client-pricing', icon: DollarSign     },
     { label: 'Lab',       path: '/lab/queue',     icon: TestTube        },
     { label: 'Portfolio', path: '/rep/portfolio', icon: Briefcase       },
     { label: 'Programs',  path: '/plans',         icon: ClipboardList   },
@@ -63,6 +64,7 @@ const groupedNavByRole: Partial<Record<string, NavEntry[]>> = {
     { kind: 'item',  label: 'Inventory', path: '/inventory', icon: Package },
     { kind: 'group', label: 'Clients', icon: Building2, children: [
       { label: 'Clients',   path: '/clients',       icon: Building2    },
+      { label: 'Pricing',   path: '/client-pricing', icon: DollarSign   },
       { label: 'Portfolio', path: '/rep/portfolio', icon: Briefcase    },
       { label: 'Approvals', path: '/rep/approvals',  icon: CheckCircle2 },
     ]},
@@ -95,6 +97,7 @@ const groupedNavByRole: Partial<Record<string, NavEntry[]>> = {
     { kind: 'item',  label: 'Inventory', path: '/inventory', icon: Package },
     { kind: 'group', label: 'Clients', icon: Building2, children: [
       { label: 'Clients',   path: '/clients',       icon: Building2    },
+      { label: 'Pricing',   path: '/client-pricing', icon: DollarSign   },
       { label: 'Approvals', path: '/rep/approvals',  icon: CheckCircle2 },
     ]},
     { kind: 'item',  label: 'Reports', path: '/reports', icon: BarChart3 },

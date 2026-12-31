@@ -12,13 +12,20 @@ public record RouteStopItemResponse(
         BigDecimal loadedQty,
         BigDecimal actualQtyDelivered,
         String unit,
-        String notes
+        String notes,
+        BigDecimal ratePerGallon,
+        BigDecimal lineTotal,
+        String rateSource,
+        boolean specialTreat,
+        boolean billingLocked
 ) {
     public static RouteStopItemResponse from(RouteStopItemEntity e, String productName) {
         return new RouteStopItemResponse(
                 e.getId(), e.getStopId(), e.getProductId(),
                 productName, e.getQuantity(), e.getLoadedQty(), e.getActualQtyDelivered(),
-                e.getUnit(), e.getNotes()
+                e.getUnit(), e.getNotes(),
+                e.getRatePerGallon(), e.getLineTotal(), e.getRateSource(),
+                e.isSpecialTreat(), e.getBillingLockedAt() != null
         );
     }
 }

@@ -1,0 +1,257 @@
+package com.fecos.pricing;
+
+import com.fecos.clients.ClientEntity;
+import com.fecos.clients.ClientRepository;
+import com.fecos.common.BulkFileReader;
+import com.fecos.products.ProductEntity;
+import com.fecos.products.ProductRepository;
+import com.fecos.users.UserRepository;
+import jakarta.persistence.EntityNotFoundException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import static com.fecos.pricing.ClientRateImportResult.Status;
+
+@Service
+@RequiredArgsConstructor
+public class ClientRateService {
+
+    private final ClientProductRateRepository rateRepository;
+    private final ClientRepository clientRepository;
+    private final ProductRepository productRepository;
+    private final UserRepository userRepository;
+
+    public Page<ClientProductRateResponse> list(UUID clientId, UUID productId, int page, int size) {
+        UUID tenantId = currentTenantId();
+        return rateRepository.search(tenantId, clientId, productId, PageRequest.of(page, size))
+                .map(this::toResponse);
+    }
+
+    /** All of one client's rates — used by the Client detail Pricing tab. */
+    public List<ClientProductRateResponse> forClient(UUID clientId) {
+        return rateRepository.findAllByTenantIdAndClientIdAndIsDeletedFalse(currentTenantId(), clientId)
+                .stream().map(this::toResponse).toList();
+    }
+
+    @Transactional
+    public ClientProductRateResponse create(ClientProductRateRequest req) {
+        UUID tenantId = currentTenantId();
+        rateRepository.findByTenantIdAndClientIdAndProductIdAndIsDeletedFalse(
+                tenantId, req.getClientId(), req.getProductId()).ifPresent(r -> {
+            throw new IllegalArgumentException("A rate for this client and product already exists — edit it instead.");
+        });
+        ClientProductRateEntity e = new ClientProductRateEntity();
+        e.setTenantId(tenantId);
+        e.setCreatedBy(currentUserId());
+        e.setClientId(req.getClientId());
+        e.setProductId(req.getProductId());
+        e.setRatePerGallon(req.getRatePerGallon());
+        return toResponse(rateRepository.save(e));
+    }
+
+    @Transactional
+    public ClientProductRateResponse update(UUID id, ClientProductRateRequest req) {
+        ClientProductRateEntity e = findForTenant(id);
+        // Only the rate is editable; client/product identity is fixed (change = delete + create).
+        e.setRatePerGallon(req.getRatePerGallon());
+        return toResponse(rateRepository.save(e));
+    }
+
+    @Transactional
+    public void delete(UUID id) {
+        ClientProductRateEntity e = findForTenant(id);
+        e.setDeleted(true);
+        rateRepository.save(e);
+    }
+
+    // ── Excel/CSV import ──────────────────────────────────────────────────────────
+
+    /** Dry run: classify every row, write nothing. The UI shows conflicts before committing. */
+    public ClientRateImportResult preview(MultipartFile file) throws Exception {
+        return processImport(file, false, false, false);
+    }
+
+    /**
+     * Commit the import with the user's chosen resolution.
+     * @param overwriteConflicts update existing rates when the file rate differs; otherwise skip them
+     * @param includeZeroRate     import rows whose rate is 0 (otherwise skipped)
+     */
+    @Transactional
+    public ClientRateImportResult commit(MultipartFile file, boolean overwriteConflicts,
+                                         boolean includeZeroRate) throws Exception {
+        return processImport(file, true, overwriteConflicts, includeZeroRate);
+    }
+
+    private ClientRateImportResult processImport(MultipartFile file, boolean commit,
+                                                 boolean overwriteConflicts, boolean includeZeroRate) throws Exception {
+        UUID tenantId = currentTenantId();
+        UUID userId = currentUserId();
+
+        // Name → id lookups, built once (exact spelling within the tenant, case-insensitive).
+        Map<String, ClientEntity> clientsByName = new HashMap<>();
+        for (ClientEntity c : clientRepository.search(tenantId, null, null, null,
+                PageRequest.of(0, Integer.MAX_VALUE)).getContent()) {
+            clientsByName.putIfAbsent(c.getCompanyName().trim().toLowerCase(Locale.ROOT), c);
+        }
+        Map<String, ProductEntity> productsByName = new HashMap<>();
+        for (ProductEntity p : productRepository.findAllByTenantIdAndIsDeletedFalse(tenantId)) {
+            productsByName.putIfAbsent(p.getName().trim().toLowerCase(Locale.ROOT), p);
+        }
+
+        List<ClientRateImportResult.Row> rows = new ArrayList<>();
+        int created = 0, updated = 0, skipped = 0;
+        Set<String> seenInFile = new HashSet<>(); // client|product keys seen earlier in this file
+
+        // Columns: companyName, productName, ratePerGallon
+        List<String[]> raw = BulkFileReader.read(file);
+        for (int i = 1; i < raw.size(); i++) {
+            String[] row = raw.get(i);
+            int rowNum = i + 1;
+            String clientName = cell(row, 0);
+            String productName = cell(row, 1);
+            BigDecimal rate = parseRate(cell(row, 2));
+
+            if (clientName == null) continue; // genuinely empty line
+
+            if (productName == null) {
+                rows.add(mk(rowNum, clientName, null, rate, Status.BLANK_PRODUCT, "No product — row skipped"));
+                skipped++; continue;
+            }
+            ClientEntity client = clientsByName.get(clientName.toLowerCase(Locale.ROOT));
+            if (client == null) {
+                rows.add(mk(rowNum, clientName, productName, rate, Status.UNKNOWN_CLIENT,
+                        "No client named \"" + clientName + "\" in this tenant"));
+                skipped++; continue;
+            }
+            ProductEntity product = productsByName.get(productName.toLowerCase(Locale.ROOT));
+            if (product == null) {
+                rows.add(mk(rowNum, clientName, productName, rate, Status.UNKNOWN_PRODUCT,
+                        "No product named \"" + productName + "\" in this tenant"));
+                skipped++; continue;
+            }
+            if (rate == null) {
+                rows.add(mk(rowNum, clientName, productName, null, Status.INVALID_RATE, "Rate is not a number"));
+                skipped++; continue;
+            }
+            String key = client.getId() + "|" + product.getId();
+            if (!seenInFile.add(key)) {
+                rows.add(mk(rowNum, clientName, productName, rate, Status.DUPLICATE_IN_FILE,
+                        "Same client+product appears earlier in the file"));
+                skipped++; continue;
+            }
+            if (rate.signum() == 0 && !includeZeroRate) {
+                rows.add(mk(rowNum, clientName, productName, rate, Status.ZERO_RATE, "Zero rate — skipped"));
+                skipped++; continue;
+            }
+
+            var existing = rateRepository.findByTenantIdAndClientIdAndProductIdAndIsDeletedFalse(
+                    tenantId, client.getId(), product.getId());
+            if (existing.isEmpty()) {
+                if (commit) {
+                    ClientProductRateEntity e = new ClientProductRateEntity();
+                    e.setTenantId(tenantId);
+                    e.setCreatedBy(userId);
+                    e.setClientId(client.getId());
+                    e.setProductId(product.getId());
+                    e.setRatePerGallon(rate);
+                    rateRepository.save(e);
+                    created++;
+                    rows.add(mk(rowNum, clientName, productName, rate, Status.CREATED, "Imported"));
+                } else {
+                    rows.add(mk(rowNum, clientName, productName, rate, Status.NEW, "New rate"));
+                }
+            } else if (existing.get().getRatePerGallon().compareTo(rate) == 0) {
+                skipped++;
+                rows.add(mk(rowNum, clientName, productName, rate,
+                        commit ? Status.SKIPPED : Status.SAME_RATE, "Already has this rate"));
+            } else {
+                // Conflict: never overwrite unless the user explicitly chose to.
+                if (overwriteConflicts && commit) {
+                    ClientProductRateEntity e = existing.get();
+                    e.setRatePerGallon(rate);
+                    rateRepository.save(e);
+                    updated++;
+                    rows.add(mk(rowNum, clientName, productName, rate, Status.UPDATED,
+                            "Rate updated (was " + existing.get().getRatePerGallon().toPlainString() + ")"));
+                } else {
+                    if (commit) skipped++;
+                    rows.add(mk(rowNum, clientName, productName, rate,
+                            commit ? Status.SKIPPED : Status.CONFLICT,
+                            "Existing rate " + existing.get().getRatePerGallon().toPlainString()
+                            + " differs — " + (commit ? "kept" : "choose keep or overwrite")));
+                }
+            }
+        }
+
+        var summary = new ClientRateImportResult.Summary(
+                count(rows, Status.NEW), count(rows, Status.SAME_RATE), count(rows, Status.CONFLICT),
+                count(rows, Status.DUPLICATE_IN_FILE), count(rows, Status.ZERO_RATE),
+                count(rows, Status.BLANK_PRODUCT), count(rows, Status.UNKNOWN_CLIENT),
+                count(rows, Status.UNKNOWN_PRODUCT), count(rows, Status.INVALID_RATE));
+
+        return new ClientRateImportResult(!commit, rows.size(), created, updated, skipped, summary, rows);
+    }
+
+    // ── helpers ───────────────────────────────────────────────────────────────────
+
+    private static ClientRateImportResult.Row mk(int n, String c, String p, BigDecimal r, Status st, String msg) {
+        return new ClientRateImportResult.Row(n, c, p, r, st, msg);
+    }
+
+    private static int count(List<ClientRateImportResult.Row> rows, Status st) {
+        return (int) rows.stream().filter(r -> r.status() == st).count();
+    }
+
+    private static String cell(String[] row, int i) {
+        if (row == null || i >= row.length || row[i] == null || row[i].isBlank()) return null;
+        return row[i].trim();
+    }
+
+    private static BigDecimal parseRate(String s) {
+        if (s == null) return null;
+        try {
+            return new BigDecimal(s.replace(",", "").replace("$", "").trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private ClientProductRateResponse toResponse(ClientProductRateEntity e) {
+        String clientName = clientRepository.findById(e.getClientId())
+                .map(ClientEntity::getCompanyName).orElse(null);
+        String productName = productRepository.findById(e.getProductId())
+                .map(ProductEntity::getName).orElse(null);
+        return ClientProductRateResponse.from(e, clientName, productName);
+    }
+
+    private ClientProductRateEntity findForTenant(UUID id) {
+        return rateRepository.findByIdAndTenantIdAndIsDeletedFalse(id, currentTenantId())
+                .orElseThrow(() -> new EntityNotFoundException("Rate not found"));
+    }
+
+    private UUID currentTenantId() {
+        String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+        return userRepository.findById(UUID.fromString(userId))
+                .orElseThrow(() -> new EntityNotFoundException("Current user not found"))
+                .getTenantId();
+    }
+
+    private UUID currentUserId() {
+        return UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
+    }
+}

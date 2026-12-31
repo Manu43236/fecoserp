@@ -19,6 +19,7 @@ import { SAUsersPage } from '@/pages/super-admin/SAUsersPage'
 import { SASignInLogsPage } from '@/pages/super-admin/SASignInLogsPage'
 import { UsersPage } from '@/pages/tenant/UsersPage'
 import { ClientsPage } from '@/pages/tenant/ClientsPage'
+import { ClientPricingPage } from '@/pages/tenant/ClientPricingPage'
 import { LeasesPage } from '@/pages/tenant/LeasesPage'
 import { WellsPage } from '@/pages/tenant/WellsPage'
 import MastersPage from '@/pages/tenant/MastersPage'
@@ -168,6 +169,7 @@ function TenantRoutes() {
            <Route element={<RouteRoleGuard />}>
             <Route path="/dashboard"        element={<DashboardPage />} />
             <Route path="/clients"          element={<ClientsPage />} />
+            <Route path="/client-pricing"   element={<ClientPricingPage />} />
             <Route path="/leases"           element={<LeasesPage />} />
             <Route path="/wells"            element={<WellsPage />} />
             <Route path="/pump-shop"        element={<PumpShopPage />} />

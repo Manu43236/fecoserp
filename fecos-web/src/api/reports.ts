@@ -82,6 +82,32 @@ export const generalReportsApi = {
       params as Record<string, string>),
 }
 
+// ── Billing / service report (Joseph columns) ───────────────────────────────────
+
+export interface BillingRow {
+  serviceDate: string
+  companyName: string
+  leaseWell: string
+  county: string
+  chemical: string
+  gallons: string
+  specialTreat: boolean
+  comments: string
+  pricePerGallon: string
+  totalPrice: string
+  accountRep: string
+}
+
+export const billingReportApi = {
+  rows: (params: { from: string; to: string; clientId?: string }) =>
+    api.get<ApiResponse<BillingRow[]>>('/api/v1/reports/billing', { params }),
+
+  download: (params: { from: string; to: string; clientId?: string; format: 'excel' | 'pdf' }) =>
+    downloadFile('/api/v1/reports/billing/export',
+      params.format === 'pdf' ? 'billing-report.pdf' : 'billing-report.xlsx',
+      params as unknown as Record<string, string>),
+}
+
 // ── Business reports ──────────────────────────────────────────────────────────
 
 export const businessReportsApi = {

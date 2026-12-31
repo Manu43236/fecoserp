@@ -14,6 +14,11 @@ export interface RouteStopItemRecord {
   actualQtyDelivered: number | null
   unit: string
   notes: string | null
+  ratePerGallon: number | null
+  lineTotal: number | null
+  rateSource: string | null
+  specialTreat: boolean
+  billingLocked: boolean
 }
 
 export interface RouteStopRecord {
@@ -78,6 +83,9 @@ export interface RouteStopItemPayload {
   quantity: number
   unit: string
   notes?: string
+  ratePerGallon?: number | null
+  specialTreat?: boolean
+  saveAsClientRate?: boolean
 }
 
 export interface SkippedStopRecord {

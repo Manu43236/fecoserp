@@ -46,6 +46,7 @@ public class RouteService {
     private final TankService tankService;
     private final com.fecos.clients.ClientRepository clientRepository;
     private final RefNumberService refNumberService;
+    private final com.fecos.pricing.ClientProductRateRepository rateRepository;
 
     public Page<RouteResponse> list(RouteStatus status, UUID driverId, LocalDate routeDate,
                                     LocalDate from, LocalDate to,
@@ -169,6 +170,7 @@ public class RouteService {
         stop.setNotes(req.getNotes());
         RouteStopEntity saved = stopRepository.save(stop);
 
+        UUID clientId = clientIdForLease(req.getLeaseId(), tenantId);
         if (req.getItems() != null) {
             for (RouteStopItemRequest ir : req.getItems()) {
                 RouteStopItemEntity item = new RouteStopItemEntity();
@@ -179,9 +181,79 @@ public class RouteService {
                 item.setQuantity(ir.getQuantity());
                 item.setUnit(ir.getUnit());
                 item.setNotes(ir.getNotes());
+                item.setSpecialTreat(ir.isSpecialTreat());
+                applyRate(item, tenantId, clientId, ir);
                 itemRepository.save(item);
             }
         }
+    }
+
+    /** The client that owns a stop's lease, used to look up its billing rate. */
+    private UUID clientIdForLease(UUID leaseId, UUID tenantId) {
+        if (leaseId == null) return null;
+        return leaseRepository.findByIdAndTenantIdAndIsDeletedFalse(leaseId, tenantId)
+                .map(l -> l.getClientId()).orElse(null);
+    }
+
+    /**
+     * Fill the billing rate on a line and compute its (planned) total. Precedence:
+     * explicit rate on the request → the client×product rate → the product default → blank.
+     * An explicit rate that matches neither the client rate nor the default is a MANUAL override.
+     * With saveAsClientRate the entered rate is persisted as the client's rate (master write) —
+     * never silently; the caller opts in per line.
+     */
+    private void applyRate(RouteStopItemEntity item, UUID tenantId, UUID clientId, RouteStopItemRequest ir) {
+        BigDecimal clientRate = clientId == null ? null
+                : rateRepository.findByTenantIdAndClientIdAndProductIdAndIsDeletedFalse(
+                        tenantId, clientId, ir.getProductId())
+                        .map(r -> r.getRatePerGallon()).orElse(null);
+        BigDecimal productDefault = productRepository.findByIdAndTenantIdAndIsDeletedFalse(ir.getProductId(), tenantId)
+                .map(p -> p.getPricePerUnit()).orElse(null);
+
+        BigDecimal rate;
+        String source;
+        if (ir.getRatePerGallon() != null) {
+            rate = ir.getRatePerGallon();
+            if (clientRate != null && clientRate.compareTo(rate) == 0) {
+                source = "CLIENT_RATE";
+            } else if (clientRate == null && productDefault != null && productDefault.compareTo(rate) == 0) {
+                source = "PRODUCT_DEFAULT";
+            } else {
+                source = "MANUAL";
+                item.setRateOverriddenBy(currentUserId());
+            }
+        } else if (clientRate != null) {
+            rate = clientRate; source = "CLIENT_RATE";
+        } else if (productDefault != null) {
+            rate = productDefault; source = "PRODUCT_DEFAULT";
+        } else {
+            rate = null; source = null;
+        }
+
+        item.setRatePerGallon(rate);
+        item.setRateSource(source);
+        item.setLineTotal(rate != null && item.getQuantity() != null
+                ? rate.multiply(item.getQuantity()) : null);
+
+        if (ir.isSaveAsClientRate() && clientId != null && rate != null && rate.signum() > 0) {
+            saveClientRate(tenantId, clientId, ir.getProductId(), rate);
+        }
+    }
+
+    /** Upsert a client×product rate (explicit opt-in only). */
+    private void saveClientRate(UUID tenantId, UUID clientId, UUID productId, BigDecimal rate) {
+        var existing = rateRepository.findByTenantIdAndClientIdAndProductIdAndIsDeletedFalse(
+                tenantId, clientId, productId);
+        com.fecos.pricing.ClientProductRateEntity e = existing.orElseGet(() -> {
+            var n = new com.fecos.pricing.ClientProductRateEntity();
+            n.setTenantId(tenantId);
+            n.setCreatedBy(currentUserId());
+            n.setClientId(clientId);
+            n.setProductId(productId);
+            return n;
+        });
+        e.setRatePerGallon(rate);
+        rateRepository.save(e);
     }
 
     /** Gate the Start (→ IN_PROGRESS) transition: warehouse, in-stock products, and no other active route. */
@@ -236,7 +308,7 @@ public class RouteService {
     public RouteResponse addItem(UUID routeId, UUID stopId, RouteStopItemRequest req) {
         UUID tenantId = currentTenantId();
         RouteEntity r = findForTenant(routeId);
-        stopRepository.findByIdAndRouteIdAndIsDeletedFalse(stopId, routeId)
+        RouteStopEntity stop = stopRepository.findByIdAndRouteIdAndIsDeletedFalse(stopId, routeId)
                 .orElseThrow(() -> new EntityNotFoundException("Stop not found"));
 
         RouteStopItemEntity item = new RouteStopItemEntity();
@@ -247,6 +319,8 @@ public class RouteService {
         item.setQuantity(req.getQuantity());
         item.setUnit(req.getUnit());
         item.setNotes(req.getNotes());
+        item.setSpecialTreat(req.isSpecialTreat());
+        applyRate(item, tenantId, clientIdForLease(stop.getLeaseId(), tenantId), req);
         itemRepository.save(item);
 
         return toResponse(r, true);
@@ -368,6 +442,13 @@ public class RouteService {
                             BigDecimal qty = delivery.getActualQty() != null
                                     ? delivery.getActualQty() : item.getQuantity();
                             item.setActualQtyDelivered(qty);
+                            // Freeze the billing figures: final total from the stored rate × actual
+                            // gallons. The rate was snapshotted at creation, so later master-rate
+                            // changes never touch this line.
+                            if (item.getRatePerGallon() != null) {
+                                item.setLineTotal(item.getRatePerGallon().multiply(qty));
+                            }
+                            item.setBillingLockedAt(java.time.LocalDateTime.now());
                             itemRepository.save(item);
 
                             // Trigger refill on OWN tanks linked via active treatment plan

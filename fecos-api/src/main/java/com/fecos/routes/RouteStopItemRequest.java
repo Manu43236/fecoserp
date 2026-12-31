@@ -24,4 +24,12 @@ public class RouteStopItemRequest {
     private String unit;
 
     private String notes;
+
+    /** Billing rate for this line. If null, the server autofills from the client/product rate. */
+    private BigDecimal ratePerGallon;
+
+    private boolean specialTreat;
+
+    /** When true, persist the entered rate as this client's rate for the product (master write). */
+    private boolean saveAsClientRate;
 }

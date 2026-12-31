@@ -9,6 +9,7 @@ import {
   MapPin, User, ChevronRight,
 } from 'lucide-react'
 import { clientsApi, type ClientRecord, type ClientPayload } from '@/api/clients'
+import { clientRatesApi } from '@/api/clientRates'
 import { yardsApi } from '@/api/yards'
 import { BulkUploadButton } from '@/components/ui/BulkUploadButton'
 import { usersApi, type UserRecord } from '@/api/users'
@@ -312,6 +313,36 @@ function ClientFormPanel({
   )
 }
 
+// ── Pricing tab (inside the client detail drawer) ─────────────────────────────
+function ClientPricingSection({ clientId }: { clientId: string }) {
+  const { data: rates = [], isLoading } = useQuery({
+    queryKey: ['client-rates', 'for-client', clientId],
+    queryFn: () => clientRatesApi.forClient(clientId).then(r => r.data.data ?? []),
+  })
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <p className="text-[11px] text-gray-400 uppercase tracking-wide font-semibold">Pricing</p>
+        <a href="/client-pricing" className="text-xs font-medium" style={{ color: 'var(--color-primary)' }}>Manage</a>
+      </div>
+      {isLoading ? (
+        <div className="h-4 bg-gray-100 rounded animate-pulse w-2/3" />
+      ) : rates.length === 0 ? (
+        <p className="text-sm text-gray-400">No product rates set for this client.</p>
+      ) : (
+        <div className="space-y-1.5">
+          {rates.map(r => (
+            <div key={r.id} className="flex items-center justify-between text-sm">
+              <span className="text-gray-700 truncate pr-3">{r.productName}</span>
+              <span className="font-mono font-semibold shrink-0" style={{ color: 'var(--color-primary)' }}>${r.ratePerGallon.toFixed(3)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ── Detail Drawer ─────────────────────────────────────────────────────────────
 function ClientDrawer({
   client,
@@ -400,6 +431,9 @@ function ClientDrawer({
               </div>
             )}
           </div>
+
+          <div className="border-t border-gray-100" />
+          <ClientPricingSection clientId={client.id} />
         </div>
 
         {/* Footer */}

@@ -19,6 +19,7 @@ const ALL_WEB: Role[] = ['ADMIN', 'MANAGER', 'ACCOUNT_REP', 'LAB_TECH']
 export const routeAccess: Record<string, Role[]> = {
   '/dashboard':     ['ADMIN', 'MANAGER', 'ACCOUNT_REP'],
   '/clients':       ['ADMIN', 'MANAGER', 'ACCOUNT_REP'],
+  '/client-pricing': ['ADMIN', 'MANAGER', 'ACCOUNT_REP'],
   '/leases':        ['ADMIN', 'MANAGER'],
   '/wells':         ['ADMIN', 'MANAGER', 'ACCOUNT_REP'],
   '/pump-shop':     ['ADMIN', 'MANAGER'],

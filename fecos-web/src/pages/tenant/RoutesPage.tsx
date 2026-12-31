@@ -9,6 +9,7 @@ import { routesApi, type RouteRecord, type RoutePayload, type RouteStopPayload, 
 import { leasesApi, type LeaseRecord } from '@/api/leases'
 import { wellsApi, type WellRecord } from '@/api/wells'
 import { productsApi } from '@/api/products'
+import { clientRatesApi } from '@/api/clientRates'
 import { productUnitsApi } from '@/api/productUnits'
 import { vehiclesApi, type Vehicle } from '@/api/vehicles'
 import { warehousesApi, type WarehouseRecord } from '@/api/warehouses'
@@ -165,12 +166,12 @@ const routeSchema = z.object({
 type RouteFormData = z.infer<typeof routeSchema>
 
 // ── Stop item row (inline add) ─────────────────────────────────────────────────
-interface ItemRow { productId: string; quantity: string; unit: string }
+interface ItemRow { productId: string; quantity: string; unit: string; rate: string; saveAsClientRate: boolean }
 
 // A stop being built inside the create form (before the route exists).
 interface StopDraft { leaseId: string; wellId: string; notes: string; items: ItemRow[] }
 
-const emptyItem = (): ItemRow => ({ productId: '', quantity: '', unit: '' })
+const emptyItem = (): ItemRow => ({ productId: '', quantity: '', unit: '', rate: '', saveAsClientRate: false })
 const emptyStop = (): StopDraft => ({ leaseId: '', wellId: '', notes: '', items: [emptyItem()] })
 
 // ── Route form panel ───────────────────────────────────────────────────────────
@@ -237,10 +238,30 @@ function RouteFormPanel({ open, onClose, route, initialDate, driverOptions }: {
     enabled: !isEdit,
   })
 
+  // Client×product rates + product defaults, for autofilling the billing rate on each line.
+  // ponytail: loads all rates once (page size 5000) and maps them; if a tenant ever exceeds
+  // that, switch to a per-client fetch keyed on the stop's lease.
+  const { data: ratesData } = useQuery({
+    queryKey: ['client-rates-all'],
+    queryFn: () => clientRatesApi.list({ size: 5000 }).then(r => r.data.data?.content ?? []),
+    enabled: !isEdit,
+  })
+  const rateByClientProduct = new Map((ratesData ?? []).map(r => [`${r.clientId}|${r.productId}`, r.ratePerGallon]))
+  const defaultByProduct = new Map((productsData ?? []).map(p => [p.id, p.pricePerUnit]))
+
   const leases: LeaseRecord[] = leasesData ?? []
   const wells: WellRecord[]   = wellsData  ?? []
   const leaseOptions: DropdownOption[]   = leases.map(l => ({ value: l.id, label: l.leaseName }))
   const productOptions: DropdownOption[] = (productsData ?? []).map(p => ({ value: p.id, label: p.name }))
+
+  // Resolve the autofill rate for a line: client×product rate → product default → blank.
+  const lookupRate = (leaseId: string, productId: string): string => {
+    if (!productId) return ''
+    const clientId = leases.find(l => l.id === leaseId)?.clientId
+    const clientRate = clientId ? rateByClientProduct.get(`${clientId}|${productId}`) : undefined
+    const rate = clientRate ?? defaultByProduct.get(productId) ?? null
+    return rate != null ? String(rate) : ''
+  }
   const unitOptions: DropdownOption[]    = (unitsData ?? []).map(u => ({ value: u.name, label: u.name }))
   const wellOptionsFor = (leaseId: string): DropdownOption[] =>
     leaseId ? wells.filter(w => w.leaseId === leaseId).map(w => ({ value: w.id, label: w.wellName })) : []
@@ -317,7 +338,13 @@ function RouteFormPanel({ open, onClose, route, initialDate, driverOptions }: {
       stopPayload = built.map(s => {
         const items = s.items
           .filter(it => it.productId && it.quantity && it.unit)
-          .map(it => ({ productId: it.productId, quantity: parseFloat(it.quantity), unit: it.unit }))
+          .map(it => ({
+            productId: it.productId,
+            quantity: parseFloat(it.quantity),
+            unit: it.unit,
+            ratePerGallon: it.rate ? parseFloat(it.rate) : null,
+            saveAsClientRate: it.saveAsClientRate,
+          }))
         return { leaseId: s.leaseId, wellId: s.wellId, notes: s.notes || undefined, items: items.length ? items : undefined }
       })
     }
@@ -447,12 +474,17 @@ function RouteFormPanel({ open, onClose, route, initialDate, driverOptions }: {
                     {/* Products */}
                     <div className="space-y-2">
                       <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wide">Products (optional)</p>
-                      {stop.items.map((item, ii) => (
-                        <div key={ii} className="flex gap-2 items-center">
+                      {stop.items.map((item, ii) => {
+                        const autofill = lookupRate(stop.leaseId, item.productId)
+                        const rateIsManual = !!item.rate && item.rate !== autofill
+                        const noRate = !!item.productId && (parseFloat(item.rate) || 0) <= 0
+                        return (
+                        <div key={ii} className="space-y-1.5">
+                          <div className="flex gap-2 items-center">
                           <div className="flex-1">
                             <SearchableDropdown
                               value={item.productId || null}
-                              onChange={v => updateItem(si, ii, { productId: v ?? '' })}
+                              onChange={v => updateItem(si, ii, { productId: v ?? '', rate: lookupRate(stop.leaseId, v ?? '') })}
                               options={productOptions}
                               placeholder="Product"
                               showClear={false}
@@ -465,7 +497,7 @@ function RouteFormPanel({ open, onClose, route, initialDate, driverOptions }: {
                             placeholder="Qty"
                             className="w-20 h-9 px-2 text-sm rounded-lg border border-gray-200 outline-none focus:ring-2 bg-white"
                           />
-                          <div className="w-28">
+                          <div className="w-24">
                             <SearchableDropdown
                               value={item.unit || null}
                               onChange={v => updateItem(si, ii, { unit: v ?? '' })}
@@ -474,14 +506,34 @@ function RouteFormPanel({ open, onClose, route, initialDate, driverOptions }: {
                               showClear={false}
                             />
                           </div>
+                          <div className="relative w-24">
+                            <span className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 text-xs">$</span>
+                            <input
+                              type="number" step="0.001" min="0"
+                              value={item.rate}
+                              onChange={e => updateItem(si, ii, { rate: e.target.value })}
+                              placeholder="Rate"
+                              title="Price per gallon"
+                              className={`w-full h-9 pl-5 pr-2 text-sm rounded-lg border outline-none focus:ring-2 bg-white ${noRate ? 'border-amber-400' : 'border-gray-200'}`}
+                            />
+                          </div>
                           {stop.items.length > 1 && (
                             <button type="button" onClick={() => removeItemRow(si, ii)}
                               className="w-7 h-7 flex items-center justify-center text-gray-400 hover:text-red-500 shrink-0">
                               <X size={12} />
                             </button>
                           )}
+                          </div>
+                          {noRate && <p className="text-[11px] text-amber-600">No rate set — add one for billing.</p>}
+                          {rateIsManual && (
+                            <label className="flex items-center gap-2 text-[11px] text-gray-600">
+                              <input type="checkbox" checked={item.saveAsClientRate}
+                                onChange={e => updateItem(si, ii, { saveAsClientRate: e.target.checked })} />
+                              Save ${item.rate} as this client's rate for the product
+                            </label>
+                          )}
                         </div>
-                      ))}
+                      )})}
                       <button type="button" onClick={() => addItemRow(si)}
                         className="text-xs text-gray-500 hover:text-gray-700 flex items-center gap-1">
                         <Plus size={11} /> Add another product
@@ -596,9 +648,9 @@ function RouteDrawer({ route, onClose, onEdit, canEdit, driverOptions }: {
   const [selectedLeaseId, setSelectedLeaseId] = useState<string | null>(null)
   const [stopWellId, setStopWellId] = useState<string | null>(null)
   const [stopNotes, setStopNotes] = useState('')
-  const [itemRows, setItemRows] = useState<ItemRow[]>([{ productId: '', quantity: '', unit: '' }])
+  const [itemRows, setItemRows] = useState<ItemRow[]>([emptyItem()])
   const [addItemStopId, setAddItemStopId] = useState<string | null>(null)
-  const [addItemRow, setAddItemRow] = useState<ItemRow>({ productId: '', quantity: '', unit: '' })
+  const [addItemRow, setAddItemRow] = useState<ItemRow>(emptyItem())
   const [loadOpen, setLoadOpen] = useState(false)       // Start → confirm load
   const [deliverOpen, setDeliverOpen] = useState(false) // Complete → record delivery
 
@@ -677,7 +729,7 @@ function RouteDrawer({ route, onClose, onEdit, canEdit, driverOptions }: {
       toast.success('Product added')
       qc.invalidateQueries({ queryKey: ['route', route.id] })
       setAddItemStopId(null)
-      setAddItemRow({ productId: '', quantity: '', unit: '' })
+      setAddItemRow(emptyItem())
     },
     onError: () => toast.error('Failed to add product'),
   })
@@ -771,7 +823,7 @@ function RouteDrawer({ route, onClose, onEdit, canEdit, driverOptions }: {
     setSelectedLeaseId(null)
     setStopWellId(null)
     setStopNotes('')
-    setItemRows([{ productId: '', quantity: '', unit: '' }])
+    setItemRows([emptyItem()])
   }
 
   function handleAddStop() {
@@ -1010,7 +1062,7 @@ function RouteDrawer({ route, onClose, onEdit, canEdit, driverOptions }: {
                         </div>
                       ) : (
                         <button
-                          onClick={() => { setAddItemStopId(stop.id); setAddItemRow({ productId: '', quantity: '', unit: '' }) }}
+                          onClick={() => { setAddItemStopId(stop.id); setAddItemRow(emptyItem()) }}
                           className="mt-2 flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600 transition-colors">
                           <Plus size={11} /> Add product
                         </button>
@@ -1124,7 +1176,7 @@ function RouteDrawer({ route, onClose, onEdit, canEdit, driverOptions }: {
                       </div>
                     ))}
                     <button type="button"
-                      onClick={() => setItemRows(rows => [...rows, { productId: '', quantity: '', unit: '' }])}
+                      onClick={() => setItemRows(rows => [...rows, emptyItem()])}
                       className="text-xs text-gray-500 hover:text-gray-700 flex items-center gap-1">
                       <Plus size={11} /> Add another product
                     </button>
