@@ -17,10 +17,13 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.fecos.pricing.ClientRateImportResult.Status;
@@ -104,10 +107,22 @@ public class ClientRateService {
         // collapsed, trimmed, case-insensitive) so the sheet's "*XTO ENERGY, INC." and double-spaced
         // names still match the master. Products also key off their code, since the pricing sheet's
         // "Pricing Item" is the product code (e.g. "Biosuite 510"), not the display name.
+        // A looser fallback catches the last stragglers: the sheet sometimes omits a trailing legal
+        // suffix ("W.B. Rusk Oil & Gas" vs master "W.B. Rusk Oil & Gas, LLC") or punctuates
+        // differently. It keys off a suffix/punctuation-stripped form, but is only consulted when the
+        // exact match misses AND exactly one master collapses to that key — two distinct companies
+        // that collapse together stay unmatched so we never bill the wrong account.
         Map<String, ClientEntity> clientsByName = new HashMap<>();
+        Map<String, ClientEntity> clientsByLooseKey = new HashMap<>();
+        Set<String> ambiguousLooseKeys = new HashSet<>();
         for (ClientEntity c : clientRepository.search(tenantId, null, null, null,
                 PageRequest.of(0, Integer.MAX_VALUE)).getContent()) {
             clientsByName.putIfAbsent(normalizeName(c.getCompanyName()), c);
+            String loose = looseKey(c.getCompanyName());
+            if (!loose.isEmpty()) {
+                ClientEntity prev = clientsByLooseKey.putIfAbsent(loose, c);
+                if (prev != null && !prev.getId().equals(c.getId())) ambiguousLooseKeys.add(loose);
+            }
         }
         Map<String, ProductEntity> productsByName = new HashMap<>();
         for (ProductEntity p : productRepository.findAllByTenantIdAndIsDeletedFalse(tenantId)) {
@@ -138,6 +153,12 @@ public class ClientRateService {
                 skipped++; continue;
             }
             ClientEntity client = clientsByName.get(normalizeName(clientName));
+            if (client == null) {
+                String loose = looseKey(clientName);
+                if (!loose.isEmpty() && !ambiguousLooseKeys.contains(loose)) {
+                    client = clientsByLooseKey.get(loose);
+                }
+            }
             if (client == null) {
                 rows.add(mk(rowNum, clientName, productName, rate, Status.UNKNOWN_CLIENT,
                         "No client named \"" + clientName + "\" in this tenant"));
@@ -243,6 +264,27 @@ public class ClientRateService {
         int i = 0;
         while (i < t.length() && (t.charAt(i) == '*' || Character.isWhitespace(t.charAt(i)))) i++;
         return t.substring(i).replaceAll("\\s+", " ").strip().toLowerCase(Locale.ROOT);
+    }
+
+    /** Trailing tokens dropped by {@link #looseKey} so "...Oil & Gas, LLC" matches "...Oil & Gas". */
+    private static final Set<String> LEGAL_SUFFIXES = Set.of(
+            "llc", "llp", "lp", "inc", "incorporated", "corp", "corporation",
+            "co", "company", "ltd", "limited", "pllc");
+
+    /**
+     * A looser match key: {@link #normalizeName}, then drop punctuation and any trailing legal-suffix
+     * tokens (so "W.B. Rusk Oil & Gas, LLC" and "W.B. Rusk Oil & Gas" collapse to the same key).
+     * Returns "" when nothing is left, so it never matches by accident.
+     */
+    static String looseKey(String s) {
+        String base = normalizeName(s);
+        if (base.isEmpty()) return "";
+        String tokens = base.replaceAll("[^a-z0-9]+", " ").strip();
+        if (tokens.isEmpty()) return "";
+        String[] parts = tokens.split("\\s+");
+        int end = parts.length;
+        while (end > 0 && LEGAL_SUFFIXES.contains(parts[end - 1])) end--;
+        return String.join(" ", Arrays.copyOfRange(parts, 0, end));
     }
 
     private static String cell(String[] row, int i) {
