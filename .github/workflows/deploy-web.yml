@@ -34,6 +34,9 @@ jobs:
             git remote prune origin
             git fetch --all
             git reset --hard origin/main
-            docker compose -f docker-compose.prod.yml --env-file .env up --build -d web
+            # --no-cache: same stale-layer guard as deploy-api, so the served bundle is
+            # always the committed source. Slower but correctness > speed for this app.
+            docker compose -f docker-compose.prod.yml --env-file .env build --no-cache web
+            docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate web
             docker image prune -f
           '

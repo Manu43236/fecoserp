@@ -299,6 +299,35 @@ class RouteServiceTest {
     }
 
     @Test
+    @DisplayName("creating a route with a zero-rate line item is fully rejected — no item persisted")
+    void create_zeroRateItem_noPartialPersist() {
+        UUID lease = UUID.randomUUID();
+        when(routeRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(stopRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(leaseRepository.findByIdAndTenantIdAndIsDeletedFalse(lease, TENANT)).thenReturn(Optional.empty());
+        when(productRepository.findByIdAndTenantIdAndIsDeletedFalse(PRODUCT, TENANT)).thenReturn(Optional.empty());
+
+        var item = new RouteStopItemRequest();
+        item.setProductId(PRODUCT);
+        item.setQuantity(new BigDecimal("10"));
+        item.setUnit("GAL");
+        item.setRatePerGallon(BigDecimal.ZERO);
+
+        var stop = new RouteStopRequest();
+        stop.setLeaseId(lease);
+        stop.setWellId(WELL);
+        stop.setItems(List.of(item));
+
+        var req = new RouteRequest();
+        req.setStops(List.of(stop));
+
+        assertThatThrownBy(() -> service().create(req))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("greater than 0");
+        verify(itemRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("adding a stop item with a zero billing rate is rejected and never saved")
     void addItem_zeroRate_rejected() {
         when(routeRepository.findByIdAndTenantIdAndIsDeletedFalse(ROUTE, TENANT))

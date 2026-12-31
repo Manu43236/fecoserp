@@ -335,17 +335,26 @@ function RouteFormPanel({ open, onClose, route, initialDate, driverOptions }: {
     if (!isEdit && stops.length > 0) {
       const built = stops.filter(s => s.leaseId && s.wellId)
       if (built.length !== stops.length) { toast.error('Each stop needs a lease and a well'); return }
-      const unbillable = built.some(s =>
-        s.items.some(it => it.productId && it.quantity && it.unit && (parseFloat(it.rate) || 0) <= 0))
-      if (unbillable) { toast.error('Every line item needs a billing rate greater than $0 before saving.'); return }
+      // A row is "started" once any field is touched. A started row must be fully valid —
+      // never silently drop it (that used to create a stop with no product line and no error).
+      const isStarted = (it: ItemRow) => !!(it.productId || it.quantity || it.unit || it.rate)
+      for (const s of built) {
+        for (const it of s.items) {
+          if (!isStarted(it)) continue
+          if (!it.productId) { toast.error('Select a product for every product line, or clear the row.'); return }
+          if (!(parseFloat(it.quantity) > 0)) { toast.error('Enter a quantity greater than 0 for every product line.'); return }
+          if (!it.unit) { toast.error('Select a unit for every product line.'); return }
+          if (!(parseFloat(it.rate) > 0)) { toast.error('Every product line needs a billing rate greater than $0.'); return }
+        }
+      }
       stopPayload = built.map(s => {
         const items = s.items
-          .filter(it => it.productId && it.quantity && it.unit)
+          .filter(isStarted) // every started row is validated complete above
           .map(it => ({
             productId: it.productId,
             quantity: parseFloat(it.quantity),
             unit: it.unit,
-            ratePerGallon: it.rate ? parseFloat(it.rate) : null,
+            ratePerGallon: parseFloat(it.rate),
             saveAsClientRate: it.saveAsClientRate,
           }))
         return { leaseId: s.leaseId, wellId: s.wellId, notes: s.notes || undefined, items: items.length ? items : undefined }
