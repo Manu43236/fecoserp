@@ -100,15 +100,21 @@ public class ClientRateService {
         UUID tenantId = currentTenantId();
         UUID userId = currentUserId();
 
-        // Name → id lookups, built once (exact spelling within the tenant, case-insensitive).
+        // Name → id lookups, built once. Keys are normalized (leading "*" stripped, whitespace
+        // collapsed, trimmed, case-insensitive) so the sheet's "*XTO ENERGY, INC." and double-spaced
+        // names still match the master. Products also key off their code, since the pricing sheet's
+        // "Pricing Item" is the product code (e.g. "Biosuite 510"), not the display name.
         Map<String, ClientEntity> clientsByName = new HashMap<>();
         for (ClientEntity c : clientRepository.search(tenantId, null, null, null,
                 PageRequest.of(0, Integer.MAX_VALUE)).getContent()) {
-            clientsByName.putIfAbsent(c.getCompanyName().trim().toLowerCase(Locale.ROOT), c);
+            clientsByName.putIfAbsent(normalizeName(c.getCompanyName()), c);
         }
         Map<String, ProductEntity> productsByName = new HashMap<>();
         for (ProductEntity p : productRepository.findAllByTenantIdAndIsDeletedFalse(tenantId)) {
-            productsByName.putIfAbsent(p.getName().trim().toLowerCase(Locale.ROOT), p);
+            productsByName.putIfAbsent(normalizeName(p.getName()), p);
+            if (p.getProductCode() != null && !p.getProductCode().isBlank()) {
+                productsByName.putIfAbsent(normalizeName(p.getProductCode()), p);
+            }
         }
 
         List<ClientRateImportResult.Row> rows = new ArrayList<>();
@@ -131,13 +137,13 @@ public class ClientRateService {
                 rows.add(mk(rowNum, clientName, null, rate, Status.BLANK_PRODUCT, "No product — row skipped"));
                 skipped++; continue;
             }
-            ClientEntity client = clientsByName.get(clientName.toLowerCase(Locale.ROOT));
+            ClientEntity client = clientsByName.get(normalizeName(clientName));
             if (client == null) {
                 rows.add(mk(rowNum, clientName, productName, rate, Status.UNKNOWN_CLIENT,
                         "No client named \"" + clientName + "\" in this tenant"));
                 skipped++; continue;
             }
-            ProductEntity product = productsByName.get(productName.toLowerCase(Locale.ROOT));
+            ProductEntity product = productsByName.get(normalizeName(productName));
             if (product == null) {
                 rows.add(mk(rowNum, clientName, productName, rate, Status.UNKNOWN_PRODUCT,
                         "No product named \"" + productName + "\" in this tenant"));
@@ -224,6 +230,19 @@ public class ClientRateService {
 
     private static int count(List<ClientRateImportResult.Row> rows, Status st) {
         return (int) rows.stream().filter(r -> r.status() == st).count();
+    }
+
+    /**
+     * Normalize a client/product name for matching: drop any leading "*" markers the sheet uses,
+     * collapse runs of whitespace to a single space, trim, and lowercase. Returns "" for null/blank
+     * so it never matches a real name.
+     */
+    static String normalizeName(String s) {
+        if (s == null) return "";
+        String t = s.strip();
+        int i = 0;
+        while (i < t.length() && (t.charAt(i) == '*' || Character.isWhitespace(t.charAt(i)))) i++;
+        return t.substring(i).replaceAll("\\s+", " ").strip().toLowerCase(Locale.ROOT);
     }
 
     private static String cell(String[] row, int i) {

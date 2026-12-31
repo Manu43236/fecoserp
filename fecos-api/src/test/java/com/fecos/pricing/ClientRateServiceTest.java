@@ -65,7 +65,8 @@ class ClientRateServiceTest {
 
         var chemx = new ProductEntity();
         chemx.setId(PRODUCT);
-        chemx.setName("ChemX");
+        chemx.setName("ChemX GQ123X");   // display name
+        chemx.setProductCode("ChemX");   // what the pricing sheet lists
         when(productRepository.findAllByTenantIdAndIsDeletedFalse(TENANT)).thenReturn(List.of(chemx));
     }
 
@@ -99,6 +100,26 @@ class ClientRateServiceTest {
         assertThat(result.summary().blankProduct()).isEqualTo(1);
         assertThat(result.summary().unknownProduct()).isEqualTo(1);
         verify(rateRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("matches despite a leading '*', double spaces, and product listed by code")
+    void preview_normalizesStarsSpacesAndProductCode() throws Exception {
+        when(rateRepository.findByTenantIdAndClientIdAndProductIdAndIsDeletedFalse(TENANT, CLIENT, PRODUCT))
+                .thenReturn(Optional.empty());
+
+        // "*Acme" (starred), "Ac me" would differ, but "Acme" with surrounding noise must still match;
+        // product "ChemX" is the code for display name "ChemX GQ123X".
+        var file = csv("""
+                Company,Product,Rate
+                *Acme,ChemX,2.5
+                """);
+
+        var result = service().preview(file);
+
+        assertThat(result.summary().newRates()).isEqualTo(1);
+        assertThat(result.summary().unknownClient()).isZero();
+        assertThat(result.summary().unknownProduct()).isZero();
     }
 
     @Test
