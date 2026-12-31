@@ -35,8 +35,8 @@ jobs:
             git fetch --all
             git reset --hard origin/main
             # BuildKit once cached the COPY --from=build jar layer and shipped a stale jar
-            # (the $0 route-rate guard looked deployed but wasn't). --no-cache guarantees the
-            # running image is the committed source. Slower (~2m) but correctness > speed here.
+            # where the route-rate guard looked deployed but was not. --no-cache guarantees
+            # the running image is the committed source. Slower but correctness beats speed here.
             docker compose -f docker-compose.prod.yml --env-file .env build --no-cache api
             docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate api
             docker image prune -f
