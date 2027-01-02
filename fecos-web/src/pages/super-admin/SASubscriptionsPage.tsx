@@ -4,29 +4,19 @@ import { Search, CreditCard, CalendarClock } from 'lucide-react'
 import { saApi } from '@/api/superadmin'
 import type { Tenant, SubscriptionStatus } from '@/types'
 import { StatusBadge, SubscriptionDialog } from '@/components/superadmin/SubscriptionDialog'
+import { daysLeftInclusive, formatSaDate } from '@/utils/format'
 
 const EXPIRING_SOON_DAYS = 14
 
-// Whole-day delta between today and an end date (YYYY-MM-DD). Positive = days left.
-function daysUntil(endIso: string | null): number | null {
-  if (!endIso) return null
-  const end = new Date(endIso.slice(0, 10) + 'T00:00:00')
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  return Math.round((end.getTime() - today.getTime()) / 86_400_000)
-}
-
-function fmtDate(iso: string | null): string {
-  return iso ? new Date(iso.slice(0, 10) + 'T00:00:00').toLocaleDateString() : '—'
-}
-
+// Single inclusive day count (matches the status-pill's trialDaysRemaining), so the
+// pill and this column never disagree: the last day reads "1d left", not "0d".
 function RemainingCell({ tenant }: { tenant: Tenant }) {
   if (tenant.subscriptionDisabled || !tenant.subscriptionEnd) return <span className="text-gray-400">—</span>
-  const d = daysUntil(tenant.subscriptionEnd)
-  if (d == null) return <span className="text-gray-400">—</span>
-  if (d < 0) return <span className="text-amber-700">expired {Math.abs(d)}d ago</span>
-  const soon = d <= EXPIRING_SOON_DAYS
-  return <span className={soon ? 'text-amber-700 font-medium' : 'text-gray-700'}>{d}d left</span>
+  const left = daysLeftInclusive(tenant.subscriptionEnd)
+  if (left == null) return <span className="text-gray-400">—</span>
+  if (left <= 0) return <span className="text-amber-700">expired {1 - left}d ago</span>
+  const soon = left <= EXPIRING_SOON_DAYS
+  return <span className={soon ? 'text-amber-700 font-medium' : 'text-gray-700'}>{left}d left</span>
 }
 
 const STATUS_FILTERS: Array<{ value: 'ALL' | SubscriptionStatus; label: string }> = [
@@ -60,8 +50,8 @@ export function SASubscriptionsPage() {
   const activeSubs = tenants.filter(t => t.subscriptionStatus === 'ACTIVE').length
   const expiringSoon = tenants.filter(t => {
     if (t.subscriptionDisabled || t.subscriptionStatus === 'EXPIRED') return false
-    const d = daysUntil(t.subscriptionEnd)
-    return d != null && d >= 0 && d <= EXPIRING_SOON_DAYS
+    const left = daysLeftInclusive(t.subscriptionEnd)
+    return left != null && left >= 1 && left <= EXPIRING_SOON_DAYS
   }).length
 
   return (
@@ -77,7 +67,7 @@ export function SASubscriptionsPage() {
         {[
           { label: 'Total',         value: total,        sub: 'tenants',          color: 'text-gray-900'  },
           { label: 'Trial',         value: trialing,     sub: 'on trial',         color: 'text-blue-600'  },
-          { label: 'Active',        value: activeSubs,   sub: 'paid',             color: 'text-green-600' },
+          { label: 'Active',        value: activeSubs,   sub: 'subscribed',       color: 'text-green-600' },
           { label: 'Expiring Soon', value: expiringSoon, sub: `≤ ${EXPIRING_SOON_DAYS} days`, color: 'text-amber-600' },
         ].map(({ label, value, sub, color }) => (
           <div key={label} className="bg-white rounded-xl border border-gray-100 px-4 py-3.5">
@@ -148,14 +138,12 @@ export function SASubscriptionsPage() {
               </span>
               <div>
                 <StatusBadge status={t.subscriptionStatus} daysLeft={t.trialDaysRemaining} />
-                {t.subscriptionType && (
-                  <p className="text-[11px] text-gray-400 mt-0.5">
-                    {t.subscriptionType === 'TRIAL' ? 'Trial' : 'Subscription'}
-                  </p>
+                {t.subscriptionType === 'SUBSCRIPTION' && (
+                  <p className="text-[11px] text-gray-400 mt-0.5">Subscription</p>
                 )}
               </div>
-              <span className="text-sm text-gray-700">{fmtDate(t.subscriptionStart)}</span>
-              <span className="text-sm text-gray-700">{fmtDate(t.subscriptionEnd)}</span>
+              <span className="text-sm text-gray-700">{formatSaDate(t.subscriptionStart)}</span>
+              <span className="text-sm text-gray-700">{formatSaDate(t.subscriptionEnd)}</span>
               <span className="text-sm"><RemainingCell tenant={t} /></span>
               <div className="flex justify-end">
                 <button

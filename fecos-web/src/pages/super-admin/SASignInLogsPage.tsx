@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Search, Monitor, Smartphone } from 'lucide-react'
 import api from '@/lib/axios'
 import type { ApiResponse } from '@/types'
+import { initials, formatSaDateTime } from '@/utils/format'
 
 interface SignInLog {
   userId: string
@@ -32,10 +33,9 @@ function PlatformBadge({ platform }: { platform: string }) {
 }
 
 function Avatar({ name }: { name: string }) {
-  const initials = name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
   return (
     <div className="w-8 h-8 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center text-xs font-bold shrink-0">
-      {initials}
+      {initials(name)}
     </div>
   )
 }
@@ -128,10 +128,7 @@ export function SASignInLogsPage() {
               </div>
               <p className="text-sm text-gray-700 font-medium truncate">{log.tenantName}</p>
               <PlatformBadge platform={log.platform} />
-              <div>
-                <p className="text-sm text-gray-800">{new Date(log.signedInAt).toLocaleDateString()}</p>
-                <p className="text-xs text-gray-400">{new Date(log.signedInAt).toLocaleTimeString()}</p>
-              </div>
+              <p className="text-sm text-gray-800">{formatSaDateTime(log.signedInAt)}</p>
             </div>
           ))}
         </div>

@@ -4,10 +4,11 @@ import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import toast from 'react-hot-toast'
-import { Building2, Plus, LogIn, Pencil, Trash2, ChevronRight, ChevronDown, Upload, X, CalendarClock } from 'lucide-react'
+import { Building2, Plus, LogIn, Pencil, Trash2, ChevronRight, ChevronDown, Upload, X, CalendarClock, Search } from 'lucide-react'
 import { saApi, type CreateTenantPayload } from '@/api/superadmin'
 import type { Tenant } from '@/types'
 import { StatusBadge, SubscriptionDialog } from '@/components/superadmin/SubscriptionDialog'
+import { formatSaDate } from '@/utils/format'
 
 // ── Schema ────────────────────────────────────────────────────────────────────
 const schema = z.object({
@@ -289,7 +290,7 @@ function TenantRow({ tenant, onEdit, onDelete, onImpersonate, onSubscription }: 
           <StatusBadge status={tenant.subscriptionStatus} daysLeft={tenant.trialDaysRemaining} />
         </td>
         <td className="px-4 py-3 text-xs text-gray-400">
-          {tenant.createdAt ? new Date(tenant.createdAt).toLocaleDateString() : '—'}
+          {formatSaDate(tenant.createdAt)}
         </td>
         <td className="px-4 py-3">
           <div className="flex gap-1 justify-end">
@@ -392,7 +393,7 @@ export function TenantsPage() {
   const activeSubs = tenants.filter(t => t.subscriptionStatus === 'ACTIVE').length
 
   return (
-    <div className="space-y-5">
+    <div className="p-6 space-y-5">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -429,12 +430,15 @@ export function TenantsPage() {
       </div>
 
       {/* Search */}
-      <input
-        value={search}
-        onChange={e => setSearch(e.target.value)}
-        placeholder="Search by name, subdomain, or phone…"
-        className="w-64 h-9 px-3 text-sm rounded-md border border-gray-200 outline-none focus:ring-2 focus:ring-red-100"
-      />
+      <div className="relative max-w-sm">
+        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+        <input
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          placeholder="Search by name, subdomain, or phone…"
+          className="w-full h-9 pl-9 pr-3 text-sm rounded-md border border-gray-200 outline-none focus:ring-2 focus:ring-red-100 bg-white"
+        />
+      </div>
 
       {/* Table */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">

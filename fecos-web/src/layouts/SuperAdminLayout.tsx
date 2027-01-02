@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { LayoutDashboard, Building2, CreditCard, Users, Settings, LogOut, ShieldCheck, Menu, Activity } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
+import { initials } from '@/utils/format'
 import fecosLogo from '@/assets/fecos_logo.png'
 
 interface NavItem { label: string; path: string; icon: LucideIcon }
@@ -15,11 +16,6 @@ const nav: NavItem[] = [
   { label: 'Sign-In Logs',  path: '/sa/sign-in-logs',  icon: Activity        },
   { label: 'Settings',      path: '/sa/settings',      icon: Settings        },
 ]
-
-function userInitials(name?: string) {
-  if (!name) return '?'
-  return name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
-}
 
 export function SuperAdminLayout() {
   const { user, logout } = useAuthStore()
@@ -89,7 +85,7 @@ export function SuperAdminLayout() {
         <div className="px-2.5 py-3 shrink-0" style={{ borderTop: '1px solid rgba(255,255,255,0.08)' }}>
           <div className="flex items-center gap-2.5 px-2 py-2 rounded-lg">
             <div className="w-8 h-8 rounded-full bg-white/12 flex items-center justify-center shrink-0 text-xs font-bold text-slate-300">
-              {userInitials(user?.fullName)}
+              {initials(user?.fullName)}
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-xs font-semibold text-slate-300 truncate leading-tight">

@@ -11,6 +11,7 @@ import { saApi } from '@/api/superadmin'
 import { RoleFilterDropdown, ROLES, roleMap, RoleBadges } from '@/components/ui/RoleFilterDropdown'
 import { RoleMultiSelect } from '@/components/ui/RoleMultiSelect'
 import { SearchableDropdown } from '@/components/ui/SearchableDropdown'
+import { initials, formatSaDateTime } from '@/utils/format'
 
 const PAGE_SIZE = 10
 
@@ -25,7 +26,6 @@ function formatPhoneInput(raw: string): string {
 }
 
 function Avatar({ name, role, lg }: { name: string; role: string; lg?: boolean }) {
-  const initials = name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
   const colors: Record<string, string> = {
     ADMIN: 'bg-violet-100 text-violet-700', MANAGER: 'bg-blue-100 text-blue-700',
     LAB_TECH: 'bg-emerald-100 text-emerald-700', ACCOUNT_REP: 'bg-amber-100 text-amber-700',
@@ -35,7 +35,7 @@ function Avatar({ name, role, lg }: { name: string; role: string; lg?: boolean }
     <div className={`flex items-center justify-center font-bold shrink-0 ${
       lg ? 'w-16 h-16 rounded-2xl text-lg' : 'w-9 h-9 rounded-full text-xs'
     } ${colors[role] ?? 'bg-gray-100 text-gray-600'}`}>
-      {initials}
+      {initials(name)}
     </div>
   )
 }
@@ -414,9 +414,7 @@ function UserDrawer({
                 <div>
                   <p className="text-xs text-gray-400">Last Sign-In</p>
                   <p className={`text-sm font-medium ${user.lastSignedInAt ? 'text-gray-800' : 'text-gray-400'}`}>
-                    {user.lastSignedInAt
-                      ? new Date(user.lastSignedInAt).toLocaleString()
-                      : 'Never'}
+                    {user.lastSignedInAt ? formatSaDateTime(user.lastSignedInAt) : 'Never'}
                   </p>
                 </div>
               </div>
