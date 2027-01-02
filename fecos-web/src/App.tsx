@@ -17,6 +17,7 @@ import { PlaceholderPage } from '@/pages/shared/PlaceholderPage'
 import { TenantsPage } from '@/pages/super-admin/TenantsPage'
 import { SAUsersPage } from '@/pages/super-admin/SAUsersPage'
 import { SASignInLogsPage } from '@/pages/super-admin/SASignInLogsPage'
+import { SASubscriptionsPage } from '@/pages/super-admin/SASubscriptionsPage'
 import { UsersPage } from '@/pages/tenant/UsersPage'
 import { ClientsPage } from '@/pages/tenant/ClientsPage'
 import { ClientPricingPage } from '@/pages/tenant/ClientPricingPage'
@@ -67,7 +68,7 @@ function ConsoleRoutes() {
           <Route element={<SuperAdminLayout />}>
             <Route path="/sa/dashboard"     element={<PlaceholderPage title="SA Dashboard" />} />
             <Route path="/sa/tenants"       element={<TenantsPage />} />
-            <Route path="/sa/subscriptions" element={<PlaceholderPage title="Subscriptions" />} />
+            <Route path="/sa/subscriptions" element={<SASubscriptionsPage />} />
             <Route path="/sa/users"         element={<SAUsersPage />} />
             <Route path="/sa/sign-in-logs"  element={<SASignInLogsPage />} />
             <Route path="/sa/settings"      element={<PlaceholderPage title="Settings" />} />
