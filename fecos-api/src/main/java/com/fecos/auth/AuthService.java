@@ -36,6 +36,10 @@ public class AuthService {
         if (!passwordEncoder.matches(request.getPin(), user.getPinHash()))
             throw new BadCredentialsException("Invalid credentials");
 
+        // Trial/subscription gate — only after valid credentials, so tenant status never leaks
+        // to unauthenticated probing. Super admins (no tenant) are never blocked.
+        assertTenantActive(user);
+
         try {
             signInLogRepository.save(SignInLogEntity.builder()
                     .userId(user.getId())
@@ -52,7 +56,31 @@ public class AuthService {
     public AuthResponse me(String userId) {
         UserEntity user = userRepository.findById(UUID.fromString(userId))
                 .orElseThrow(() -> new BadCredentialsException("User not found"));
+        // Re-check on every authenticated refresh/session-restore: this is the "after a
+        // successful sync" point where an expired/disabled tenant is caught and the client
+        // logs the user out. Offline clients never reach here, so work in progress is never
+        // interrupted by a stale cached status.
+        assertTenantActive(user);
         return buildResponse(user, null);
+    }
+
+    /**
+     * Blocks access when the user's tenant trial/subscription is expired or disabled.
+     * ponytail: enforced only at login and /me (session refresh), not as a global request
+     * filter — a filter would interrupt an offline-then-reconnecting field user mid-task,
+     * which the requirements explicitly forbid.
+     */
+    private void assertTenantActive(UserEntity user) {
+        if (user.getTenantId() == null) return; // super admin — no tenant
+        TenantEntity tenant = tenantRepository.findByIdAndIsDeletedFalse(user.getTenantId()).orElse(null);
+        if (tenant == null) return;
+        com.fecos.tenant.SubscriptionStatus status = com.fecos.tenant.SubscriptionStatus.of(tenant);
+        if (status.blocksLogin()) {
+            throw new SubscriptionInactiveException(
+                    status == com.fecos.tenant.SubscriptionStatus.EXPIRED
+                            ? "Your subscription has expired. Please contact your administrator to restore access."
+                            : "Access to this account has been disabled. Please contact support.");
+        }
     }
 
     // Called by SAController — generates a tenant-ADMIN token without password check

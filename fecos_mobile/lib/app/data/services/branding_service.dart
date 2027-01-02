@@ -22,6 +22,13 @@ class BrandingController extends GetxService {
   final displayName = BrandingModel.fecos.displayName.obs;
   final logoUrl = Rxn<String>();
 
+  /// Read-only trial/subscription state for the logged-in tenant. Populated ONLY
+  /// from a successful /tenant/config fetch — never from cache — so an offline
+  /// field user is never blocked by a stale status, and the value only refreshes
+  /// "after a successful sync". Tenant users can never change these.
+  final subscriptionStatus = Rxn<String>(); // TRIAL | ACTIVE | EXPIRED | DISABLED
+  final trialDaysRemaining = Rxn<int>();
+
   void _apply(BrandingModel b) {
     AppColors.applyBrand(b.toBrandColors());
     displayName.value = b.displayName;
@@ -30,7 +37,11 @@ class BrandingController extends GetxService {
   }
 
   /// Revert to FECOS immediately (logout / pre-login).
-  void resetToFecos() => _apply(BrandingModel.fecos);
+  void resetToFecos() {
+    _apply(BrandingModel.fecos);
+    subscriptionStatus.value = null;
+    trialDaysRemaining.value = null;
+  }
 
   /// For a confirmed logged-in session: apply the cached brand first (instant,
   /// offline-safe) then refresh from the server. Never called pre-login.
@@ -64,6 +75,9 @@ class BrandingController extends GetxService {
       if (data == null) return;
       final brand = BrandingModel.fromJson(data);
       _apply(brand);
+      // Time-sensitive, so read straight from the live response (not cached).
+      subscriptionStatus.value = data['subscriptionStatus'] as String?;
+      trialDaysRemaining.value = (data['trialDaysRemaining'] as num?)?.toInt();
       if (tenantId != null) {
         await _storage.setBranding(tenantId, jsonEncode(brand.toCacheJson()));
       }

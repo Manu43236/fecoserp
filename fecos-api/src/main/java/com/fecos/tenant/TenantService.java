@@ -152,6 +152,35 @@ public class TenantService {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
+    /**
+     * Super-Admin-only: enable/extend/disable a tenant's trial or subscription. Setting a later
+     * endDate is an "extend"; toggling {@code disabled} is disable/reactivate. Because status is
+     * derived from these dates at read time, reactivating or extending reopens access immediately.
+     */
+    @Transactional
+    public TenantResponse updateSubscription(UUID id, UpdateSubscriptionRequest req) {
+        TenantEntity tenant = tenantRepository.findByIdAndIsDeletedFalse(id)
+                .orElseThrow(() -> new EntityNotFoundException("Tenant not found"));
+
+        SubscriptionType type = (req.getType() == null || req.getType().isBlank())
+                ? null
+                : SubscriptionType.valueOf(req.getType().trim().toUpperCase());
+
+        if (type != null) {
+            if (req.getStartDate() == null || req.getEndDate() == null)
+                throw new IllegalArgumentException("Start and end dates are required for a trial or subscription");
+            if (req.getEndDate().isBefore(req.getStartDate()))
+                throw new IllegalArgumentException("End date must be on or after the start date");
+        }
+
+        tenant.setSubscriptionType(type);
+        tenant.setSubscriptionStart(type == null ? null : req.getStartDate());
+        tenant.setSubscriptionEnd(type == null ? null : req.getEndDate());
+        tenant.setSubscriptionDisabled(req.isDisabled());
+
+        return TenantResponse.from(tenantRepository.save(tenant));
+    }
+
     @Transactional
     public void deactivate(UUID id) {
         TenantEntity tenant = tenantRepository.findByIdAndIsDeletedFalse(id)

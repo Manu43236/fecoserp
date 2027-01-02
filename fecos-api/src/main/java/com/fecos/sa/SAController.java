@@ -67,6 +67,15 @@ public class SAController {
         return ResponseEntity.ok(ApiResponse.ok(tenantService.update(id, req)));
     }
 
+    // Super-Admin-only subscription control. Class-level @PreAuthorize('SUPER_ADMIN') gates it;
+    // there is no tenant-facing equivalent, so tenant users can never change their own trial.
+    @PutMapping("/tenants/{id}/subscription")
+    public ResponseEntity<ApiResponse<TenantResponse>> updateSubscription(
+            @PathVariable UUID id,
+            @Valid @RequestBody com.fecos.tenant.UpdateSubscriptionRequest req) {
+        return ResponseEntity.ok(ApiResponse.ok(tenantService.updateSubscription(id, req)));
+    }
+
     @DeleteMapping("/tenants/{id}")
     public ResponseEntity<ApiResponse<Void>> deleteTenant(@PathVariable UUID id) {
         tenantService.deactivate(id);

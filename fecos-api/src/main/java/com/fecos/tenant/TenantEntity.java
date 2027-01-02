@@ -59,4 +59,20 @@ public class TenantEntity extends BaseEntity {
 
     @Column(name = "timezone", length = 64)
     private String timezone;
+
+    // ── Trial / subscription (Super-Admin-controlled only) ───────────────────────
+    // null = not configured (unrestricted, never blocks login). Status and remaining
+    // days are derived at read time — see SubscriptionStatus.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "subscription_type", length = 20)
+    private SubscriptionType subscriptionType;
+
+    @Column(name = "subscription_start")
+    private java.time.LocalDate subscriptionStart;
+
+    @Column(name = "subscription_end")
+    private java.time.LocalDate subscriptionEnd;
+
+    @Column(name = "subscription_disabled", nullable = false)
+    private boolean subscriptionDisabled = false;
 }

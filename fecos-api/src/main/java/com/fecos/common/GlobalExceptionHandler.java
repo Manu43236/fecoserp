@@ -29,6 +29,14 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error("Invalid credentials"));
     }
 
+    /** Trial/subscription expired or disabled — clear message, 403 so clients can show it. */
+    @ExceptionHandler(com.fecos.auth.SubscriptionInactiveException.class)
+    public ResponseEntity<ApiResponse<Void>> handleSubscriptionInactive(
+            com.fecos.auth.SubscriptionInactiveException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ApiResponse.error(ex.getMessage()));
+    }
+
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ApiResponse<Void>> handleAccessDenied(AccessDeniedException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)

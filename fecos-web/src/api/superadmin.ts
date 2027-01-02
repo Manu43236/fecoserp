@@ -27,9 +27,20 @@ export interface ImpersonateResponse {
   tenantName: string
 }
 
+export interface SubscriptionPayload {
+  type: 'TRIAL' | 'SUBSCRIPTION' | null
+  startDate: string | null   // yyyy-MM-dd
+  endDate: string | null     // yyyy-MM-dd
+  disabled: boolean
+}
+
 export const saApi = {
   listTenants: () =>
     api.get<ApiResponse<Tenant[]>>('/api/v1/sa/tenants'),
+
+  // Super-Admin-only: enable/extend/disable a tenant's trial or subscription.
+  updateSubscription: (id: string, data: SubscriptionPayload) =>
+    api.put<ApiResponse<Tenant>>(`/api/v1/sa/tenants/${id}/subscription`, data),
 
   createTenant: (data: CreateTenantPayload) =>
     api.post<ApiResponse<Tenant>>('/api/v1/sa/tenants', data),

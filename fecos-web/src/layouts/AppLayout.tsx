@@ -5,7 +5,7 @@ import {
   Building2, Wrench, BarChart3,
   FlaskConical, ClipboardList, TestTube, CheckCircle2,
   Briefcase, LogOut, Drill, Settings2, Cylinder, Car, Menu,
-  ChevronDown, Warehouse, Palette, DollarSign,
+  ChevronDown, Warehouse, Palette, DollarSign, CalendarClock,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
@@ -262,6 +262,8 @@ function FlatSidebarNav({ items, onNavigate }: { items: NavItem[]; onNavigate: (
 export function AppLayout() {
   const { user, logout, saSession, exitImpersonation, isImpersonated } = useAuthStore()
   const tenantLogoUrl = useTenantStore(s => s.config?.logoUrl)
+  const subStatus = useTenantStore(s => s.config?.subscriptionStatus)
+  const trialDaysLeft = useTenantStore(s => s.config?.trialDaysRemaining)
   const navigate = useNavigate()
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
@@ -320,6 +322,20 @@ export function AppLayout() {
             <FlatSidebarNav items={flatItems} onNavigate={() => setSidebarOpen(false)} />
           ) : null}
         </nav>
+
+        {/* Trial indicator — read-only; tenants cannot change their subscription */}
+        {subStatus === 'TRIAL' && trialDaysLeft != null && (
+          <div className="px-2.5 pt-2 shrink-0">
+            <div
+              className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium"
+              style={{ backgroundColor: 'rgba(255,255,255,0.08)', color: 'var(--color-on-dark)' }}
+              title="Trial period"
+            >
+              <CalendarClock size={13} strokeWidth={1.75} style={{ opacity: 0.8, flexShrink: 0 }} />
+              <span>Trial · {trialDaysLeft} {trialDaysLeft === 1 ? 'day' : 'days'} left</span>
+            </div>
+          </div>
+        )}
 
         {/* User footer */}
         <div className="px-2.5 py-3 shrink-0" style={{ borderTop: '1px solid rgba(255,255,255,0.08)' }}>

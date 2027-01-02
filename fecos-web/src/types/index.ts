@@ -44,7 +44,12 @@ export interface TenantConfig {
   accentColor: string
   backgroundColor?: string
   timezone?: string
+  subscriptionStatus?: SubscriptionStatus
+  trialDaysRemaining?: number | null
 }
+
+export type SubscriptionStatus = 'TRIAL' | 'ACTIVE' | 'EXPIRED' | 'DISABLED'
+export type SubscriptionType = 'TRIAL' | 'SUBSCRIPTION'
 
 export interface AuthTokens {
   token: string
@@ -65,4 +70,10 @@ export interface Tenant {
   plan: string
   active: boolean
   createdAt: string
+  subscriptionStatus: SubscriptionStatus
+  subscriptionType: SubscriptionType | null
+  subscriptionStart: string | null
+  subscriptionEnd: string | null
+  subscriptionDisabled: boolean
+  trialDaysRemaining: number | null
 }

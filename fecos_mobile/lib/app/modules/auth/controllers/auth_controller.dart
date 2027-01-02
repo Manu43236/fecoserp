@@ -45,7 +45,13 @@ class AuthController extends GetxController {
         user.value = u;
       }
     } on DioException catch (e) {
-      if (e.response?.statusCode == 401) {
+      final status = e.response?.statusCode;
+      // 401 = token invalid; 403 = tenant trial/subscription expired or disabled.
+      // Both are a *successful sync* that says "this session is no longer valid", so we
+      // clear it and land the user on login (where the backend shows the clear reason).
+      // Any other DioException means offline/unreachable — keep the cached session so a
+      // field user mid-work is never interrupted by a stale status.
+      if (status == 401 || status == 403) {
         await _storage.clearAll();
       } else {
         // Offline or server unreachable — restore from cached user profile
@@ -85,6 +91,11 @@ class AuthController extends GetxController {
     } on DioException catch (e) {
       final msg = switch (e.response?.statusCode) {
         401 => 'Invalid mobile number or PIN.',
+        // Trial expired / account disabled — show the server's clear message.
+        403 => (e.response?.data is Map
+                ? (e.response?.data as Map)['message'] as String?
+                : null) ??
+            'Access to this account is not available. Please contact your administrator.',
         _ => switch (e.type) {
             DioExceptionType.connectionTimeout ||
             DioExceptionType.receiveTimeout ||

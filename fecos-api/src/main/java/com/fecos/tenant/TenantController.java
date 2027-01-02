@@ -107,6 +107,8 @@ public class TenantController {
                 .backgroundColor(Branding.color(tenant.getBackgroundColor(), Branding.FECOS_BACKGROUND))
                 .plan(tenant.getPlan().name())
                 .timezone(tenant.getTimezone() != null ? tenant.getTimezone() : "America/Chicago")
+                .subscriptionStatus(SubscriptionStatus.of(tenant).name())
+                .trialDaysRemaining(SubscriptionStatus.trialDaysRemaining(tenant))
                 .build();
     }
 

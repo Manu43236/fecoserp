@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:fecos_mobile/app/data/models/user_model.dart';
+import 'package:fecos_mobile/app/data/services/branding_service.dart';
 import 'package:fecos_mobile/app/data/services/connectivity_service.dart';
 import 'package:fecos_mobile/app/data/services/sync_service.dart';
 import 'package:fecos_mobile/app/theme/app_theme.dart';
@@ -109,6 +110,41 @@ class ProfileView extends GetView<ProfileController> {
             ),
 
             const SizedBox(height: 20),
+
+            // Trial indicator — read-only; tenants cannot change their subscription.
+            // Only shows once a successful sync has reported a live trial.
+            Obx(() {
+              final b = Get.find<BrandingController>();
+              if (b.subscriptionStatus.value != 'TRIAL' ||
+                  b.trialDaysRemaining.value == null) {
+                return const SizedBox.shrink();
+              }
+              final days = b.trialDaysRemaining.value!;
+              return Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 20),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.schedule_rounded, size: 18, color: AppColors.primary),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Trial · $days ${days == 1 ? 'day' : 'days'} left',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
 
             // Settings section
             Container(
