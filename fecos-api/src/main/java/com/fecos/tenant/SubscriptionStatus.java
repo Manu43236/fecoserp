@@ -43,13 +43,17 @@ public enum SubscriptionStatus {
         return type == SubscriptionType.TRIAL ? TRIAL : ACTIVE;
     }
 
-    /** Days left on an active trial (0 on the last day); null when not a live trial. */
+    /**
+     * Days left on an active trial, inclusive of today (so a trial whose last day is the
+     * end date reads "1 day left" on that day, and a 45-day trial reads "45 days left" on
+     * its first day). Null when not a live trial.
+     */
     public static Integer trialDaysRemaining(TenantEntity t) {
         return trialDaysRemaining(t, todayFor(t));
     }
 
     public static Integer trialDaysRemaining(TenantEntity t, LocalDate today) {
         if (of(t, today) != TRIAL || t.getSubscriptionEnd() == null) return null;
-        return (int) Math.max(0, ChronoUnit.DAYS.between(today, t.getSubscriptionEnd()));
+        return (int) Math.max(0, ChronoUnit.DAYS.between(today, t.getSubscriptionEnd()) + 1);
     }
 }

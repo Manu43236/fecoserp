@@ -99,11 +99,13 @@ class TenantSubscriptionTest {
         @Test
         @DisplayName("trial days remaining counts inclusive of today; null when not a live trial")
         void daysRemaining() {
-            var trial = tenant(SubscriptionType.TRIAL, LocalDate.of(2027, 1, 4), LocalDate.of(2027, 2, 18), false);
+            // Endura window: 2027-01-04 → 2027-02-17 inclusive = 45 days.
+            var trial = tenant(SubscriptionType.TRIAL, LocalDate.of(2027, 1, 4), LocalDate.of(2027, 2, 17), false);
             assertThat(SubscriptionStatus.trialDaysRemaining(trial, LocalDate.of(2027, 1, 4))).isEqualTo(45);
-            assertThat(SubscriptionStatus.trialDaysRemaining(trial, LocalDate.of(2027, 2, 18))).isEqualTo(0);
-            // expired / active-subscription / legacy => null (no trial countdown shown)
-            assertThat(SubscriptionStatus.trialDaysRemaining(trial, LocalDate.of(2027, 3, 1))).isNull();
+            assertThat(SubscriptionStatus.trialDaysRemaining(trial, LocalDate.of(2027, 2, 17))).isEqualTo(1); // last day
+            // day after the end date => expired, no countdown
+            assertThat(SubscriptionStatus.trialDaysRemaining(trial, LocalDate.of(2027, 2, 18))).isNull();
+            // active-subscription / legacy => null (no trial countdown shown)
             assertThat(SubscriptionStatus.trialDaysRemaining(
                     tenant(SubscriptionType.SUBSCRIPTION, LocalDate.of(2027, 1, 1), LocalDate.of(2027, 12, 31), false),
                     LocalDate.of(2027, 1, 20))).isNull();
